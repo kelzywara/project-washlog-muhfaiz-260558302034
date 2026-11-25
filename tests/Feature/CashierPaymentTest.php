@@ -1,0 +1,514 @@
+<?php
+
+use App\Livewire\Cashier\OrderQueue;
+use App\Livewire\Cashier\OrderReceipt;
+use App\Livewire\Cashier\OrderShow;
+use App\Models\Customer;
+use App\Models\Order;
+use App\Models\Payment;
+use App\Models\Service;
+use App\Models\User;
+use App\Services\OrderPaymentManager;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
+use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+
+function cashierPaymentOrder(User $cashier, string $total = '100000.00', string $status = 'diterima'): Order
+{
+    $customer = Customer::query()->create([
+        'name' => 'Pelanggan Nota',
+        'phone' => '081299998888',
+        'address' => 'Alamat privat pelanggan',
+    ]);
+    $service = Service::query()->create([
+        'name' => 'Layanan Saat Ini '.Str::ulid(),
+        'unit' => 'kg',
+        'price' => '999999.00',
+        'is_active' => true,
+    ]);
+    $order = Order::query()->create([
+        'order_number' => 'WASH-PAY-'.strtoupper(substr((string) Str::ulid(), -10)),
+        'customer_id' => $customer->id,
+        'created_by' => $cashier->id,
+        'status' => $status,
+        'subtotal' => $total,
+        'discount_amount' => '0.00',
+        'total_amount' => $total,
+    ]);
+    $order->items()->create([
+        'service_id' => $service->id,
+        'service_name' => 'Cuci Kiloan Snapshot',
+        'unit' => 'kg',
+        'quantity' => '2.000',
+        'unit_price' => $total === '100000.00' ? '50000.00' : $total,
+        'line_total' => $total,
+    ]);
+
+    return $order;
+}
+
+it('records a confirmed partial payment and refreshes the order payment summary', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $this->actingAs($cashier);
+
+    $component = Livewire::test(OrderShow::class, ['order' => $order])
+        ->set('paymentAmount', '40000.00')
+        ->set('paymentMethod', 'qris')
+        ->call('recordPayment')
+        ->assertDispatched('washlog-alert', fn (string $event, array $parameters): bool => $parameters === [
+            'type' => 'success',
+            'message' => 'Pembayaran berhasil dicatat.',
+        ])
+        ->assertSee('Dibayar sebagian')
+        ->assertSee('Rp 40.000,00')
+        ->assertSee('Rp 60.000,00');
+
+    $payment = Payment::query()->firstOrFail();
+    $this->assertDatabaseHas('payments', [
+        'id' => $payment->id,
+        'order_id' => $order->id,
+        'received_by' => $cashier->id,
+        'amount' => '40000.00',
+        'method' => 'qris',
+        'status' => 'berhasil',
+    ]);
+    expect($payment->paid_at)->not->toBeNull()
+        ->and($order->fresh()->status)->toBe('diterima');
+
+    $component->set('paymentAmount', '60000.00')
+        ->set('paymentMethod', 'tunai')
+        ->call('recordPayment')
+        ->assertSee('Lunas')
+        ->assertSee('Rp 0,00')
+        ->assertSee('Tagihan sudah lunas.');
+
+    expect(Payment::query()->where('order_id', $order->id)->count())->toBe(2)
+        ->and((string) $order->fresh()->status)->toBe('diterima');
+});
+
+it('rejects malformed, zero, negative, and out-of-range payment amounts', function (string $amount) {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $this->actingAs($cashier);
+
+    Livewire::test(OrderShow::class, ['order' => $order])
+        ->set('paymentAmount', $amount)
+        ->set('paymentMethod', 'tunai')
+        ->call('recordPayment')
+        ->assertHasErrors('paymentAmount');
+
+    expect(Payment::query()->count())->toBe(0);
+})->with([
+    'empty' => '',
+    'zero' => '0.00',
+    'negative' => '-1.00',
+    'too many decimals' => '1.001',
+    'outside the payment column range' => '10000000000.00',
+]);
+
+it('does not allow a payment to exceed the remaining order total', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $this->actingAs($cashier);
+    $component = Livewire::test(OrderShow::class, ['order' => $order])
+        ->set('paymentAmount', '100000.01')
+        ->set('paymentMethod', 'transfer')
+        ->call('recordPayment')
+        ->assertHasErrors('paymentAmount')
+        ->assertDispatched('washlog-alert', fn (string $event, array $parameters): bool => $parameters['type'] === 'error');
+
+    expect(Payment::query()->count())->toBe(0);
+    $component->set('paymentAmount', '100000.00')->call('recordPayment')->assertSee('Lunas');
+    expect(Payment::query()->where('order_id', $order->id)->where('status', 'berhasil')->exists())->toBeTrue();
+    $this->assertDatabaseHas('payments', [
+        'order_id' => $order->id,
+        'amount' => '100000.00',
+        'status' => 'berhasil',
+    ]);
+});
+
+it('counts only active successful payments and retains non-successful payment history', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $this->actingAs($cashier);
+    $order->payments()->createMany([
+        ['received_by' => $cashier->id, 'amount' => '20000.00', 'method' => 'tunai', 'status' => 'berhasil', 'paid_at' => now()],
+        ['received_by' => $cashier->id, 'amount' => '50000.00', 'method' => 'transfer', 'status' => 'menunggu'],
+        ['received_by' => $cashier->id, 'amount' => '10000.00', 'method' => 'lainnya', 'status' => 'gagal'],
+        ['received_by' => $cashier->id, 'amount' => '5000.00', 'method' => 'qris', 'status' => 'dikembalikan'],
+    ]);
+    $deletedPayment = $order->payments()->create([
+        'received_by' => $cashier->id,
+        'amount' => '10000.00',
+        'method' => 'tunai',
+        'status' => 'berhasil',
+    ]);
+    $deletedPayment->delete();
+
+    Livewire::test(OrderShow::class, ['order' => $order])
+        ->assertSee('Dibayar sebagian')
+        ->assertSee('Rp 20.000,00')
+        ->assertSee('Rp 80.000,00')
+        ->assertSee('Menunggu konfirmasi')
+        ->assertSee('Gagal')
+        ->assertSee('Dikembalikan')
+        ->assertSee('Dihapus · Berhasil');
+
+    expect($order->payments()->count())->toBe(4)
+        ->and($order->payments()->withTrashed()->count())->toBe(5);
+});
+
+it('shows unpaid, partial, and paid badges on the cashier order queue', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $unpaidOrder = cashierPaymentOrder($cashier);
+    $partialOrder = cashierPaymentOrder($cashier);
+    $paidOrder = cashierPaymentOrder($cashier);
+    $partialOrder->payments()->create([
+        'received_by' => $cashier->id,
+        'amount' => '25000.00',
+        'method' => 'tunai',
+        'status' => 'berhasil',
+    ]);
+    $paidOrder->payments()->create([
+        'received_by' => $cashier->id,
+        'amount' => '100000.00',
+        'method' => 'transfer',
+        'status' => 'berhasil',
+    ]);
+    $this->actingAs($cashier);
+
+    Livewire::test(OrderQueue::class)
+        ->assertSee($unpaidOrder->order_number)
+        ->assertSee($partialOrder->order_number)
+        ->assertSee($paidOrder->order_number)
+        ->assertSee('Belum Bayar')
+        ->assertSee('Bayar Sebagian')
+        ->assertSee('Lunas');
+});
+
+it('does not count waiting, failed, refunded, or soft-deleted payments in queue badges', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $order->payments()->createMany([
+        ['received_by' => $cashier->id, 'amount' => '10000.00', 'method' => 'tunai', 'status' => 'menunggu'],
+        ['received_by' => $cashier->id, 'amount' => '10000.00', 'method' => 'transfer', 'status' => 'gagal'],
+        ['received_by' => $cashier->id, 'amount' => '10000.00', 'method' => 'qris', 'status' => 'dikembalikan'],
+    ]);
+    $deletedPayment = $order->payments()->create([
+        'received_by' => $cashier->id,
+        'amount' => '100000.00',
+        'method' => 'tunai',
+        'status' => 'berhasil',
+    ]);
+    $deletedPayment->delete();
+    $this->actingAs($cashier);
+
+    Livewire::test(OrderQueue::class)
+        ->assertSee($order->order_number)
+        ->assertSee('Belum Bayar')
+        ->assertDontSee('Bayar Sebagian')
+        ->assertDontSee('Lunas');
+});
+
+it('shows current payment totals after returning to the cashier queue', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $this->actingAs($cashier);
+
+    $this->get(route('kasir.dashboard'))->assertOk()->assertSee('Belum Bayar');
+    Livewire::test(OrderShow::class, ['order' => $order])
+        ->set('paymentAmount', '25000.00')
+        ->call('recordPayment');
+
+    $this->get(route('kasir.dashboard'))->assertOk()->assertSee('Bayar Sebagian');
+});
+
+it('loads queue payment data with a single query for the visible orders', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    foreach (range(1, 3) as $_) {
+        cashierPaymentOrder($cashier);
+    }
+    $this->actingAs($cashier);
+    DB::enableQueryLog();
+
+    Livewire::test(OrderQueue::class);
+
+    $paymentQueries = collect(DB::getQueryLog())
+        ->filter(fn (array $query): bool => str_contains(strtolower($query['query']), 'from "payments"'));
+    DB::disableQueryLog();
+    DB::flushQueryLog();
+
+    expect($paymentQueries)->toHaveCount(1);
+});
+
+it('rejects a replayed payment attempt and locks its order and submission identifiers', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $otherOrder = cashierPaymentOrder($cashier);
+    $this->actingAs($cashier);
+    $component = Livewire::test(OrderShow::class, ['order' => $order]);
+    $attemptKey = 'washlog:payment-attempt:'.$component->get('paymentSubmissionKey');
+    Cache::add($attemptKey, true, now()->addDay());
+
+    expect(fn () => $component->set('orderId', $otherOrder->id))
+        ->toThrow(CannotUpdateLockedPropertyException::class);
+    expect(fn () => $component->set('paymentSubmissionKey', (string) Str::uuid()))
+        ->toThrow(CannotUpdateLockedPropertyException::class);
+
+    $component->set('paymentAmount', '25000.00')
+        ->call('recordPayment')
+        ->assertDispatched('washlog-alert', fn (string $event, array $parameters): bool => $parameters === [
+            'type' => 'warning',
+            'message' => 'Permintaan pembayaran ini sudah diproses.',
+        ]);
+    expect(Payment::query()->count())->toBe(0);
+});
+
+it('rejects invalid payment methods and leaves the database unchanged', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $this->actingAs($cashier);
+
+    Livewire::test(OrderShow::class, ['order' => $order])
+        ->set('paymentAmount', '100.00')
+        ->set('paymentMethod', 'gateway')
+        ->call('recordPayment')
+        ->assertHasErrors('paymentMethod');
+
+    expect(Payment::query()->count())->toBe(0);
+});
+
+it('does not allow another cashier to view or record payment for an order', function () {
+    $owner = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($owner);
+    $this->actingAs(User::factory()->create(['role' => 'kasir']));
+
+    $this->get(route('kasir.order.show', $order))->assertNotFound();
+    Livewire::test(OrderShow::class, ['order' => $order])->assertNotFound();
+    expect(Payment::query()->count())->toBe(0);
+});
+
+it('rejects a stale payment page after the shared session switches to another account', function (string $role) {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $this->actingAs($cashier);
+
+    $stalePage = Livewire::test(OrderShow::class, ['order' => $order])
+        ->set('paymentAmount', '25000.00')
+        ->set('paymentMethod', 'tunai');
+
+    $this->actingAs(User::factory()->create(['role' => $role]));
+    $response = $stalePage->call('recordPayment');
+
+    if ($role === 'kasir') {
+        $response->assertNotFound();
+    } else {
+        $response->assertForbidden();
+    }
+
+    expect(Payment::query()->where('order_id', $order->id)->count())->toBe(0)
+        ->and((string) $order->fresh()->status)->toBe('diterima');
+})->with([
+    'different cashier' => 'kasir',
+    'owner' => 'owner',
+    'customer' => 'pelanggan',
+]);
+
+it('rejects a stale payment page when the current account role has changed', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $this->actingAs($cashier);
+
+    $stalePage = Livewire::test(OrderShow::class, ['order' => $order])
+        ->set('paymentAmount', '25000.00');
+
+    $cashier->forceFill(['role' => 'owner'])->save();
+    $this->actingAs($cashier->fresh());
+
+    $stalePage->call('recordPayment')->assertForbidden();
+
+    expect(Payment::query()->where('order_id', $order->id)->count())->toBe(0);
+});
+
+it('rejects a Livewire request with an invalid CSRF token before payment mutation', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $originalEnvironment = app()['env'];
+    app()['env'] = 'local';
+
+    try {
+        $response = $this->actingAs($cashier)
+            ->withSession(['_token' => 'current-session-token'])
+            ->withHeader('X-CSRF-TOKEN', 'stale-page-token')
+            ->post(route('default-livewire.update'), []);
+    } finally {
+        app()['env'] = $originalEnvironment;
+    }
+
+    $response->assertStatus(419);
+    expect(Payment::query()->where('order_id', $order->id)->count())->toBe(0)
+        ->and((string) $order->fresh()->status)->toBe('diterima');
+});
+
+it('forbids guests, owners, and customers from cashier payment mutations and receipts', function (string $role) {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $this->actingAs(User::factory()->create(['role' => $role]));
+
+    $this->get(route('kasir.order.show', $order))->assertForbidden();
+    $this->get(route('kasir.order.receipt', $order))->assertForbidden();
+    expect(Payment::query()->count())->toBe(0);
+})->with([
+    'owner' => 'owner',
+    'customer' => 'pelanggan',
+]);
+
+it('redirects guests from cashier order and receipt pages to login', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+
+    $this->get(route('kasir.order.show', $order))->assertRedirect(route('login'));
+    $this->get(route('kasir.order.receipt', $order))->assertRedirect(route('login'));
+});
+
+it('rechecks order ownership before recording a payment', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $otherCashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $this->actingAs($cashier);
+    $order->update(['created_by' => $otherCashier->id]);
+
+    expect(fn () => app(OrderPaymentManager::class)->record($cashier, $order->id, 10000, 'tunai', null, null))
+        ->toThrow(HttpException::class);
+    expect(Payment::query()->count())->toBe(0);
+});
+
+it('rolls back a payment when its database record cannot be created', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $this->actingAs($cashier);
+    Event::listen('eloquent.creating: '.Payment::class, function (): void {
+        throw new RuntimeException('Simulasi kegagalan pembayaran.');
+    });
+
+    expect(fn () => Livewire::test(OrderShow::class, ['order' => $order])
+        ->set('paymentAmount', '100.00')
+        ->call('recordPayment'))
+        ->toThrow(RuntimeException::class, 'Simulasi kegagalan pembayaran.');
+
+    expect(Payment::query()->count())->toBe(0)
+        ->and($order->fresh()->status)->toBe('diterima');
+});
+
+it('blocks payments on cancelled orders without changing their status', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier, '100000.00', 'dibatalkan');
+    $this->actingAs($cashier);
+
+    Livewire::test(OrderShow::class, ['order' => $order])
+        ->set('paymentAmount', '100.00')
+        ->call('recordPayment')
+        ->assertHasErrors('paymentAmount')
+        ->assertDispatched('washlog-alert');
+
+    expect(Payment::query()->count())->toBe(0)
+        ->and($order->fresh()->status)->toBe('dibatalkan');
+});
+
+it('prints only the authorized orders saved item snapshots and displays unpaid balances truthfully', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $order->customer->update(['phone' => '081299998888', 'address' => 'Alamat privat pelanggan']);
+    $service = $order->items()->firstOrFail()->service;
+    $service->update(['name' => 'Harga Terbaru', 'price' => '900000.00']);
+    $this->actingAs($cashier);
+
+    $this->get(route('kasir.order.receipt', $order))
+        ->assertOk()
+        ->assertSee('Nota Pembayaran')
+        ->assertSee($order->order_number)
+        ->assertSee('Cuci Kiloan Snapshot')
+        ->assertSee('Rp 50.000,00')
+        ->assertSee('Rp 100.000,00')
+        ->assertSee('Sudah dibayar')
+        ->assertSee('Rp 0,00')
+        ->assertSee('Belum Bayar')
+        ->assertSee('window.print()', false)
+        ->assertDontSee('081299998888')
+        ->assertDontSee('Alamat privat pelanggan')
+        ->assertDontSee('Harga Terbaru');
+});
+
+it('prints partial payment status and remaining balance without labeling the order paid', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $order->payments()->create([
+        'received_by' => $cashier->id,
+        'amount' => '35000.00',
+        'method' => 'transfer',
+        'status' => 'berhasil',
+        'paid_at' => now(),
+    ]);
+    $this->actingAs($cashier);
+
+    $this->get(route('kasir.order.receipt', $order))
+        ->assertOk()
+        ->assertSee('Status pembayaran: Bayar Sebagian')
+        ->assertSee('Rp 35.000,00')
+        ->assertSee('Rp 65.000,00')
+        ->assertSee('Transfer')
+        ->assertSee('Berhasil')
+        ->assertDontSee('Status pembayaran: Lunas');
+});
+
+it('renders a compact receipt with long order numbers and multiple item snapshots', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $orderNumber = 'WASH-'.str_repeat('1234567', 3).'123456';
+    $order->update([
+        'order_number' => $orderNumber,
+        'subtotal' => '105000.00',
+        'total_amount' => '105000.00',
+    ]);
+    $service = $order->items()->firstOrFail()->service;
+    foreach (range(1, 5) as $number) {
+        $order->items()->create([
+            'service_id' => $service->id,
+            'service_name' => 'Layanan tambahan dengan nama yang cukup panjang '.$number,
+            'unit' => 'item',
+            'quantity' => '1.000',
+            'unit_price' => '1000.00',
+            'line_total' => '1000.00',
+        ]);
+    }
+    $this->actingAs($cashier);
+
+    $this->get(route('kasir.order.receipt', $order))
+        ->assertOk()
+        ->assertSee($orderNumber)
+        ->assertSee('Layanan tambahan dengan nama yang cukup panjang 5')
+        ->assertSee('max-w-[420px]', false)
+        ->assertSee('receipt-line-item', false)
+        ->assertSee('Belum Bayar');
+});
+
+it('does not allow another cashier to print the order receipt', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $this->actingAs(User::factory()->create(['role' => 'kasir']));
+
+    $this->get(route('kasir.order.receipt', $order))->assertNotFound();
+    Livewire::test(OrderReceipt::class, ['order' => $order])->assertNotFound();
+});
+
+it('keeps the full-page named receipt route and the existing order detail route', function () {
+    expect(route('kasir.order.receipt', ['order' => 42]))->toContain('/kasir/order/42/nota')
+        ->and(Route::has('kasir.order.receipt'))->toBeTrue()
+        ->and(Route::has('kasir.order.show'))->toBeTrue();
+});
