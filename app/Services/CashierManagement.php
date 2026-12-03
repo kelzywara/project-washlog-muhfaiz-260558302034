@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Order;
 use App\Models\User;
 use App\Support\DemoAccountRegistry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class CashierManagement
@@ -70,17 +72,36 @@ class CashierManagement
         return $cashier;
     }
 
-    public function deactivate(int $cashierId): bool
+    public function deactivate(int $cashierId): ?string
     {
-        $cashier = $this->findActiveCashier($cashierId);
+        return DB::transaction(function () use ($cashierId): ?string {
+            $cashier = User::query()->where('role', 'kasir')->lockForUpdate()->findOrFail($cashierId);
+            $this->ensureNotDemoAccount($cashier);
 
-        if (Auth::id() === $cashier->getKey()) {
-            return false;
-        }
+            if (Auth::id() === $cashier->getKey()) {
+                return 'Akun yang sedang digunakan tidak dapat dinonaktifkan.';
+            }
 
-        $cashier->delete();
+            $hasOpenWork = Order::query()->where('created_by', $cashierId)
+                ->where('status', '!=', 'dibatalkan')
+                ->where(fn (Builder $orders) => $orders
+                    ->where('status', '!=', 'selesai')
+                    ->orWhere('total_amount', '>', fn ($payments) => $payments
+                        ->from('payments')
+                        ->selectRaw('COALESCE(SUM(amount), 0)')
+                        ->whereColumn('payments.order_id', 'orders.id')
+                        ->where('status', 'berhasil')
+                        ->whereNull('deleted_at')))
+                ->exists();
 
-        return true;
+            if ($hasOpenWork) {
+                return 'Kasir masih memiliki pesanan aktif atau tagihan belum lunas. Selesaikan dahulu sebelum menonaktifkan akun.';
+            }
+
+            $cashier->delete();
+
+            return null;
+        }, attempts: 3);
     }
 
     public function restore(int $cashierId): bool
@@ -115,7 +136,18 @@ class CashierManagement
     public function resetPassword(int $cashierId, string $password): void
     {
         $cashier = $this->findActiveCashier($cashierId);
-        $cashier->update(['password' => Hash::make($password)]);
+        $passwordHash = Hash::make($password);
+
+        $cashier->getConnection()->transaction(function () use ($cashier, $passwordHash): void {
+            $cashier->update(['password' => $passwordHash]);
+
+            if (config('session.driver') === 'database') {
+                DB::connection(config('session.connection'))
+                    ->table(config('session.table'))
+                    ->where('user_id', $cashier->getKey())
+                    ->delete();
+            }
+        });
     }
 
     private function ensureNotDemoAccount(User $cashier): void

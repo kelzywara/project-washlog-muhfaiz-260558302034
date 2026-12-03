@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -20,12 +21,26 @@ class OrderPaymentManager
         string $method,
         ?string $referenceNumber,
         ?string $notes,
+        ?string $submissionKey = null,
     ): Payment {
         abort_unless($cashier->role === 'kasir', 403);
 
-        return DB::transaction(function () use ($cashier, $orderId, $amountCents, $method, $referenceNumber, $notes): Payment {
+        return DB::transaction(function () use ($cashier, $orderId, $amountCents, $method, $referenceNumber, $notes, $submissionKey): Payment {
             $order = Order::query()->whereKey($orderId)->lockForUpdate()->firstOrFail();
             abort_unless($order->created_by === $cashier->id, 404);
+            $submissionHash = $submissionKey === null ? null : hash('sha256', json_encode([$cashier->id, $amountCents, $method, $referenceNumber, $notes], JSON_THROW_ON_ERROR));
+
+            if ($submissionKey !== null) {
+                $existing = $order->payments()->withTrashed()->where('submission_key', $submissionKey)->lockForUpdate()->first();
+
+                if ($existing !== null) {
+                    if ($existing->submission_hash !== $submissionHash || $existing->trashed()) {
+                        throw ValidationException::withMessages(['paymentAmount' => 'Pengiriman pembayaran ini sudah digunakan. Muat ulang detail pesanan.']);
+                    }
+
+                    return $existing;
+                }
+            }
 
             if ($order->status === 'dibatalkan') {
                 throw ValidationException::withMessages([
@@ -39,7 +54,7 @@ class OrderPaymentManager
                 ->get();
             $paidCents = $successfulPayments->sum(fn (Payment $payment): int => $this->pricing->amountCents((string) $payment->amount));
             $billCents = $this->pricing->amountCents((string) $order->total_amount);
-            $remainingCents = max(0, $billCents - $paidCents);
+            $remainingCents = $this->remainingCents($order->status, $billCents, $paidCents);
 
             if ($amountCents < 1 || $amountCents > $remainingCents) {
                 throw ValidationException::withMessages([
@@ -47,7 +62,7 @@ class OrderPaymentManager
                 ]);
             }
 
-            return $order->payments()->create([
+            $payment = $order->payments()->make([
                 'received_by' => $cashier->id,
                 'amount' => $this->pricing->formatCents($amountCents),
                 'method' => $method,
@@ -56,7 +71,10 @@ class OrderPaymentManager
                 'paid_at' => now(),
                 'notes' => $notes,
             ]);
-        });
+            $payment->forceFill(['submission_key' => $submissionKey, 'submission_hash' => $submissionHash])->save();
+
+            return $payment;
+        }, attempts: 3);
     }
 
     /**
@@ -75,14 +93,35 @@ class OrderPaymentManager
             ->with('receivedBy')
             ->orderByDesc('id')
             ->get();
-        $totalCents = $this->pricing->amountCents((string) $order->total_amount);
-        $paidCents = $payments
-            ->filter(fn (Payment $payment): bool => ! $payment->trashed() && $payment->status === 'berhasil')
+        $activePayments = $payments->reject(fn (Payment $payment): bool => $payment->trashed());
+        $paidCents = $activePayments->where('status', 'berhasil')
             ->sum(fn (Payment $payment): int => $this->pricing->amountCents((string) $payment->amount));
-        $remainingCents = max(0, $totalCents - $paidCents);
-        $paymentStatus = $this->paymentStatus($payments, $totalCents, $paidCents);
 
-        return compact('payments', 'totalCents', 'paidCents', 'remainingCents', 'paymentStatus');
+        return ['payments' => $payments, 'paidCents' => $paidCents, ...$this->balance($order, $paidCents, $activePayments->first())];
+    }
+
+    /**
+     * @param  Builder<Order>  $orders
+     */
+    public function outstandingCentsForOrders(Builder $orders): int
+    {
+        $paid = Payment::query()
+            ->where('status', 'berhasil')
+            ->whereColumn('payments.order_id', 'orders.id')
+            ->selectRaw('COALESCE(SUM(ROUND(amount * 100)), 0)');
+
+        return (clone $orders)
+            ->where('status', '!=', 'dibatalkan')
+            ->select(['id', 'status'])
+            ->selectRaw('ROUND(total_amount * 100) as total_cents')
+            ->selectSub($paid, 'paid_cents')
+            ->toBase()
+            ->lazyById(500)
+            ->sum(fn (object $order): int => $this->remainingCents(
+                $order->status,
+                (int) $order->total_cents,
+                (int) $order->paid_cents,
+            ));
     }
 
     /**
@@ -105,9 +144,14 @@ class OrderPaymentManager
         return $orders->mapWithKeys(function (Order $order) use ($successfulPaymentsByOrder): array {
             $paidCents = $successfulPaymentsByOrder->get($order->getKey(), collect())
                 ->sum(fn (Payment $payment): int => $this->pricing->amountCents((string) $payment->amount));
-            $totalCents = $this->pricing->amountCents((string) $order->total_amount);
+            $paymentStatus = $this->balance($order, $paidCents)['paymentStatus'];
+            $badge = match ($paymentStatus) {
+                'Dibayar sebagian' => 'Bayar Sebagian',
+                'Belum dibayar' => 'Belum Bayar',
+                default => $paymentStatus,
+            };
 
-            return [$order->getKey() => $this->queuePaymentStatus($totalCents, $paidCents)];
+            return [$order->getKey() => $badge];
         })->all();
     }
 
@@ -135,39 +179,26 @@ class OrderPaymentManager
     }
 
     /**
-     * @param  Collection<int, Payment>  $payments
+     * @return array{totalCents: int, remainingCents: int, paymentStatus: string}
      */
-    private function paymentStatus(Collection $payments, int $totalCents, int $paidCents): string
+    private function balance(Order $order, int $paidCents, ?Payment $latestPayment = null): array
     {
-        if ($this->isFullyPaid($totalCents, $paidCents)) {
-            return 'Lunas';
-        }
-
-        if ($paidCents > 0) {
-            return 'Dibayar sebagian';
-        }
-
-        $latestPayment = $payments->first(fn (Payment $payment): bool => ! $payment->trashed());
-
-        return match ($latestPayment?->status) {
-            'menunggu' => 'Menunggu konfirmasi',
-            'gagal' => 'Gagal',
-            'dikembalikan' => 'Dikembalikan',
+        $totalCents = $this->pricing->amountCents((string) $order->total_amount);
+        $remainingCents = $this->remainingCents($order->status, $totalCents, $paidCents);
+        $paymentStatus = match (true) {
+            $order->status === 'dibatalkan' => 'Tidak ditagih',
+            $totalCents === 0 => 'Tanpa tagihan',
+            $remainingCents === 0 => 'Lunas',
+            $paidCents > 0 => 'Dibayar sebagian',
+            in_array($latestPayment?->status, ['menunggu', 'gagal', 'dikembalikan'], true) => $this->statusLabel($latestPayment),
             default => 'Belum dibayar',
         };
+
+        return compact('totalCents', 'remainingCents', 'paymentStatus');
     }
 
-    private function queuePaymentStatus(int $totalCents, int $paidCents): string
+    private function remainingCents(string $orderStatus, int $totalCents, int $paidCents): int
     {
-        if ($paidCents <= 0) {
-            return 'Belum Bayar';
-        }
-
-        return $this->isFullyPaid($totalCents, $paidCents) ? 'Lunas' : 'Bayar Sebagian';
-    }
-
-    private function isFullyPaid(int $totalCents, int $paidCents): bool
-    {
-        return $totalCents > 0 && $paidCents >= $totalCents;
+        return $orderStatus === 'dibatalkan' ? 0 : max(0, $totalCents - $paidCents);
     }
 }

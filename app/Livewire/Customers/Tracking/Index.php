@@ -26,7 +26,7 @@ class Index extends Component
     public function render(): View
     {
         $orders = Order::query()
-            ->whereHas('customer', fn ($query) => $query->where('user_id', auth()->id()))
+            ->whereHas('customer', fn ($query) => $query->visibleTo(auth()->id()))
             ->with('items')
             ->orderByDesc('received_at')
             ->orderByDesc('id')

@@ -1,15 +1,15 @@
 <div>
-    <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <x-card class="overflow-hidden p-0">
             <div class="border-b border-slate-100 bg-blue-50/70 px-5 py-5 sm:px-7">
-                <p class="text-xs font-bold uppercase tracking-[0.15em] text-wash-blue">Nomor order</p>
+                <p class="text-xs font-bold uppercase tracking-[0.15em] text-wash-ink">Nomor order</p>
                 <p class="mt-1 break-all text-2xl font-bold tracking-tight text-wash-navy sm:text-3xl">{{ $order->order_number }}</p>
             </div>
             <div class="grid gap-5 px-5 py-5 sm:grid-cols-2 sm:px-7">
                 <div><p class="text-sm text-slate-500">Pelanggan</p><p class="mt-1 font-semibold text-wash-navy">{{ $order->customer->user?->name ?? $order->customer->name }}</p><p class="mt-1 text-sm text-slate-600">{{ $order->customer->user?->phone ?? $order->customer->phone ?: 'Tanpa nomor HP' }}</p></div>
                 <div><p class="text-sm text-slate-500">Tanggal diterima</p><p class="mt-1 font-semibold text-slate-800">{{ app(\App\Services\OrderDateFormatter::class)->formatReceivedAt($order->received_at) }}</p><p class="mt-1 text-sm text-slate-600">Status: {{ ucfirst(str_replace('_', ' ', $order->status)) }}</p></div>
             </div>
-            <div class="overflow-x-auto border-t border-slate-100">
+            <div class="overflow-x-auto border-t border-slate-100" tabindex="0" role="region" aria-label="Area gulir tabel layanan pesanan">
                 <table class="w-full min-w-[36rem] table-fixed text-left text-sm sm:min-w-0">
                     <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="w-[38%] px-5 py-3 sm:px-7">Layanan</th><th class="w-[16%] px-2 py-3 sm:px-4">Kuantitas</th><th class="w-[21%] px-2 py-3 sm:px-4">Tarif</th><th class="w-[25%] px-3 py-3 text-right sm:px-7">Jumlah</th></tr></thead>
                     <tbody class="divide-y divide-slate-100">
@@ -58,8 +58,8 @@
                 @elseif ($paymentSummary['remainingCents'] > 0)
                     <form wire:submit="recordPayment" class="mt-5 space-y-3 border-t border-white/15 pt-5">
                         <label for="payment-amount-{{ $order->id }}" class="block text-xs font-semibold text-blue-100">Nominal yang dibayarkan</label>
-                        <input id="payment-amount-{{ $order->id }}" wire:model="paymentAmount" type="number" min="0.01" max="9999999999.99" step="0.01" inputmode="decimal" required aria-invalid="@error('paymentAmount') true @else false @enderror" class="min-h-11 w-full rounded-xl border border-white/20 bg-white px-3 text-sm text-slate-900 focus:border-wash-gold focus:outline-none focus:ring-2 focus:ring-wash-gold/30" placeholder="Contoh: 50000">
-                        @error('paymentAmount')<p class="text-sm text-rose-200" role="alert">{{ $message }}</p>@enderror
+                        <input id="payment-amount-{{ $order->id }}" wire:model="paymentAmount" type="number" min="0.01" max="9999999999.99" step="0.01" inputmode="decimal" required aria-invalid="{{ $errors->has('paymentAmount') ? 'true' : 'false' }}" @error('paymentAmount') aria-describedby="payment-amount-error" @enderror class="min-h-11 w-full rounded-xl border border-white/20 bg-white px-3 text-sm text-slate-900 focus:border-wash-gold focus:outline-none focus:ring-2 focus:ring-wash-gold/30" placeholder="Contoh: 50000">
+                        @error('paymentAmount')<p id="payment-amount-error" class="text-sm text-rose-200" role="alert">{{ $message }}</p>@enderror
 
                         <label for="payment-method-{{ $order->id }}" class="block text-xs font-semibold text-blue-100">Metode pembayaran</label>
                         <select id="payment-method-{{ $order->id }}" wire:model="paymentMethod" required class="min-h-11 w-full rounded-xl border border-white/20 bg-white px-3 text-sm text-slate-900 focus:border-wash-gold focus:outline-none focus:ring-2 focus:ring-wash-gold/30">
@@ -79,6 +79,8 @@
                         <p class="text-xs leading-5 text-blue-100">Nominal ini dicatat sebagai pembayaran yang telah dikonfirmasi. Untuk tunai, masukkan jumlah yang diterapkan ke tagihan; kembalian tidak dihitung atau dicatat.</p>
                         <button type="submit" wire:loading.attr="disabled" wire:target="recordPayment" class="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-wash-gold px-4 text-sm font-bold text-wash-navy transition hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-60">Simpan Pembayaran</button>
                     </form>
+                @elseif ($paymentSummary['totalCents'] === 0)
+                    <p class="mt-4 rounded-xl bg-white/10 px-3 py-3 text-sm text-blue-100">Tidak ada tagihan untuk order ini.</p>
                 @else
                     <p class="mt-4 rounded-xl bg-emerald-400/15 px-3 py-3 text-sm font-medium text-emerald-100">Tagihan sudah lunas.</p>
                 @endif

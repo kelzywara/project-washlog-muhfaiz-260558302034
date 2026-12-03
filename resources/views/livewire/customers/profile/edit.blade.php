@@ -4,21 +4,21 @@
             <form wire:submit="save" class="space-y-5">
                 <div class="space-y-2">
                     <label for="profile-name" class="block text-sm font-semibold text-slate-700">Nama lengkap</label>
-                    <input id="profile-name" type="text" wire:model.blur="name" required maxlength="255" autocomplete="name" aria-invalid="@error('name') true @else false @enderror" class="min-h-12 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-wash-blue focus:ring-4 focus:ring-wash-blue/10">
-                    @error('name')<p class="text-sm font-medium text-rose-700" role="alert">{{ $message }}</p>@enderror
+                    <input id="profile-name" type="text" wire:model.blur="name" required maxlength="255" autocomplete="name" aria-invalid="{{ $errors->has('name') ? 'true' : 'false' }}" @error('name') aria-describedby="profile-name-error" @enderror class="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900">
+                    @error('name')<p id="profile-name-error" class="text-sm font-medium text-rose-700" role="alert">{{ $message }}</p>@enderror
                 </div>
 
                 <div class="space-y-2">
                     <label for="profile-email" class="block text-sm font-semibold text-slate-700">Email untuk masuk</label>
-                    <input id="profile-email" type="email" wire:model.blur="email" required maxlength="255" autocomplete="email" inputmode="email" aria-invalid="@error('email') true @else false @enderror" class="min-h-12 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-wash-blue focus:ring-4 focus:ring-wash-blue/10">
-                    @error('email')<p class="text-sm font-medium text-rose-700" role="alert">{{ $message }}</p>@enderror
-                    <p class="text-xs leading-5 text-slate-500">Gunakan alamat email yang valid dan belum dipakai akun lain.</p>
+                    <input id="profile-email" type="email" wire:model.blur="email" required maxlength="255" autocomplete="email" inputmode="email" aria-invalid="{{ $errors->has('email') ? 'true' : 'false' }}" aria-describedby="profile-email-help @error('email') profile-email-error @enderror" class="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900">
+                    @error('email')<p id="profile-email-error" class="text-sm font-medium text-rose-700" role="alert">{{ $message }}</p>@enderror
+                    <p id="profile-email-help" class="text-xs leading-5 text-slate-600">Gunakan alamat email yang valid dan belum dipakai akun lain.</p>
                 </div>
 
                 <div class="space-y-2">
-                    <label for="profile-phone" class="block text-sm font-semibold text-slate-700">Nomor HP <span class="font-normal text-slate-400">(opsional)</span></label>
-                    <input id="profile-phone" type="tel" wire:model.blur="phone" maxlength="20" inputmode="tel" autocomplete="tel" aria-invalid="@error('phone') true @else false @enderror" class="min-h-12 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-wash-blue focus:ring-4 focus:ring-wash-blue/10">
-                    @error('phone')<p class="text-sm font-medium text-rose-700" role="alert">{{ $message }}</p>@enderror
+                    <label for="profile-phone" class="block text-sm font-semibold text-slate-700">Nomor HP <span class="font-normal text-slate-600">(opsional)</span></label>
+                    <input id="profile-phone" type="tel" wire:model.blur="phone" maxlength="20" inputmode="tel" autocomplete="tel" aria-invalid="{{ $errors->has('phone') ? 'true' : 'false' }}" @error('phone') aria-describedby="profile-phone-error" @enderror class="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900">
+                    @error('phone')<p id="profile-phone-error" class="text-sm font-medium text-rose-700" role="alert">{{ $message }}</p>@enderror
                 </div>
 
                 <div class="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between">

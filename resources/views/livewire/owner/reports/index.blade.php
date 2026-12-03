@@ -3,7 +3,7 @@
         <div class="flex flex-col gap-5">
             <div>
                 <h2 class="font-semibold text-wash-navy">Periode laporan</h2>
-                <p class="mt-1 text-sm text-slate-500">Tanggal dan batas hari mengikuti waktu Asia/Jakarta (WIB).</p>
+                <p class="mt-1 text-sm text-slate-500">Periode mengikuti WIB. Rentang khusus maksimal 366 hari.</p>
             </div>
 
             <div class="flex flex-wrap gap-2" aria-label="Pilihan periode cepat">
@@ -13,8 +13,8 @@
                         wire:click="setPeriod('{{ $preset }}')"
                         @class([
                             'min-h-10 rounded-full border px-4 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wash-blue',
-                            'border-wash-blue bg-wash-blue text-white' => $period === $preset,
-                            'border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:text-wash-blue' => $period !== $preset,
+                            'border-wash-blue bg-wash-ink text-white' => $period === $preset,
+                            'border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:text-wash-ink' => $period !== $preset,
                         ])
                     >{{ $label }}</button>
                 @endforeach
@@ -23,13 +23,13 @@
             <form wire:submit="applyFilters" class="grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                 <div>
                     <label for="report-start-date" class="mb-1.5 block text-sm font-medium text-slate-700">Dari tanggal</label>
-                    <input id="report-start-date" type="date" wire:model="startDate" class="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 shadow-sm focus:border-wash-blue focus:outline-none focus:ring-2 focus:ring-wash-blue/20">
-                    @error('startDate')<p class="mt-1 text-xs font-medium text-rose-700">{{ $message }}</p>@enderror
+                    <input id="report-start-date" type="date" wire:model="startDate" aria-invalid="{{ $errors->has('startDate') ? 'true' : 'false' }}" @error('startDate') aria-describedby="report-start-error" @enderror class="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800">
+                    @error('startDate')<p id="report-start-error" role="alert" class="mt-1 text-sm text-rose-700">{{ $message }}</p>@enderror
                 </div>
                 <div>
                     <label for="report-end-date" class="mb-1.5 block text-sm font-medium text-slate-700">Sampai tanggal</label>
-                    <input id="report-end-date" type="date" wire:model="endDate" class="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 shadow-sm focus:border-wash-blue focus:outline-none focus:ring-2 focus:ring-wash-blue/20">
-                    @error('endDate')<p class="mt-1 text-xs font-medium text-rose-700">{{ $message }}</p>@enderror
+                    <input id="report-end-date" type="date" wire:model="endDate" aria-invalid="{{ $errors->has('endDate') ? 'true' : 'false' }}" @error('endDate') aria-describedby="report-end-error" @enderror class="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800">
+                    @error('endDate')<p id="report-end-error" role="alert" class="mt-1 text-sm text-rose-700">{{ $message }}</p>@enderror
                 </div>
                 <x-button type="submit" class="w-full sm:w-auto" wire:loading.attr="disabled" wire:target="applyFilters">Terapkan</x-button>
             </form>
@@ -65,14 +65,26 @@
         />
     </section>
 
-    <div class="grid gap-6 xl:grid-cols-[1.45fr_0.75fr]">
+    @php
+        $netCashCents = $report['cashReceivedCents'] - $report['expenseCents'];
+    @endphp
+    <x-card class="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+        <div>
+            <h2 class="font-semibold text-wash-navy">Arus kas bersih</h2>
+            <p class="mt-1 text-sm text-slate-600">Kas diterima dikurangi pengeluaran tercatat pada periode ini.</p>
+        </div>
+        <p class="font-bold text-wash-navy">{{ $netCashCents < 0 ? '−' : '' }}{{ $pricing->formatRupiah($pricing->formatCents(abs($netCashCents))) }}</p>
+        <x-button :href="route('owner.expenses.index')" wire:navigate variant="secondary" size="small">Kelola pengeluaran</x-button>
+    </x-card>
+
+    <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,0.75fr)]">
         <x-card class="min-w-0 p-5 sm:p-6">
             <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
                 <div>
                     <h2 class="font-semibold text-wash-navy">Grafik pemasukan harian</h2>
                     <p class="mt-1 text-sm text-slate-500">Kas dari pembayaran berhasil · {{ $periodLabel }}</p>
                 </div>
-                <p class="text-sm font-bold text-wash-blue">{{ $pricing->formatRupiah($pricing->formatCents($report['cashReceivedCents'])) }}</p>
+                <p class="text-sm font-bold text-wash-ink">{{ $pricing->formatRupiah($pricing->formatCents($report['cashReceivedCents'])) }}</p>
             </div>
 
             @if ($report['cashReceivedCents'] === 0)
@@ -83,8 +95,8 @@
                 @php
                     $maximumDailyCash = max(array_column($report['cashByDay'], 'amountCents'));
                 @endphp
-                <div class="mt-5 overflow-x-auto rounded-2xl border border-slate-100 bg-slate-50/70 px-4 pt-4">
-                    <div role="img" aria-label="Grafik kas diterima per hari untuk {{ $periodLabel }}" class="flex min-w-[48rem] items-end gap-2" style="height: 13rem">
+                <div class="relative mt-5 max-w-full overflow-x-auto rounded-2xl border border-slate-100 bg-slate-50/70 px-4 pt-4" tabindex="0" role="region" aria-label="Grafik kas diterima per hari untuk {{ $periodLabel }}">
+                    <div class="flex min-w-[48rem] items-end gap-2" style="height: 13rem">
                         @foreach ($report['cashByDay'] as $day)
                             @php
                                 $barHeight = $day['amountCents'] > 0 && $maximumDailyCash > 0
@@ -138,7 +150,7 @@
                     <h2 class="font-semibold text-wash-navy">Layanan terlaris</h2>
                     <p class="mt-1 text-sm text-slate-500">Diurutkan dari kuantitas pada order selain dibatalkan.</p>
                 </div>
-                <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-wash-blue">Maks. 5</span>
+                <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-wash-ink">Maks. 5</span>
             </div>
 
             @if ($report['bestSellingServices']->isEmpty())
@@ -151,7 +163,7 @@
                                 <p class="break-words text-sm font-semibold text-wash-navy">{{ $service->service_name }}</p>
                                 <p class="mt-0.5 text-xs text-slate-500">{{ $service->unit }}</p>
                             </div>
-                            <p class="shrink-0 text-sm font-bold tabular-nums text-wash-blue">
+                            <p class="shrink-0 text-sm font-bold tabular-nums text-wash-ink">
                                 {{ rtrim(rtrim(number_format((float) $service->total_quantity, 3, ',', '.'), '0'), ',') }} {{ $service->unit }}
                             </p>
                         </li>

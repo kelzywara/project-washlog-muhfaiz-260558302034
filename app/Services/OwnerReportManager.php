@@ -22,14 +22,17 @@ class OwnerReportManager
         'dibatalkan' => 'Dibatalkan',
     ];
 
-    public function __construct(private readonly OrderPricing $pricing) {}
+    public function __construct(
+        private readonly OrderPricing $pricing,
+        private readonly OrderPaymentManager $payments,
+    ) {}
 
     public function successfulCashReceivedCents(string $startDate, string $endDate): int
     {
         [, , $timestampStart, $timestampEnd] = $this->periodBoundaries($startDate, $endDate);
 
-        return $this->successfulPaymentsBetween($timestampStart, $timestampEnd)
-            ->sum(fn (Payment $payment): int => $this->pricing->amountCents((string) $payment->amount));
+        return (int) $this->successfulPaymentsBetween($timestampStart, $timestampEnd)
+            ->selectRaw('COALESCE(SUM(ROUND(amount * 100)), 0) as cents')->value('cents');
     }
 
     /**
@@ -49,40 +52,22 @@ class OwnerReportManager
     {
         [$localStart, $localEnd, $timestampStart, $timestampEnd] = $this->periodBoundaries($startDate, $endDate);
 
-        $orders = Order::query()
-            ->whereBetween('received_at', [$timestampStart, $timestampEnd])
-            ->get(['id', 'status', 'total_amount']);
+        $orders = Order::query()->whereBetween('received_at', [$timestampStart, $timestampEnd]);
+        $orderGroups = (clone $orders)
+            ->select('status')->selectRaw('COUNT(*) as order_count, SUM(ROUND(total_amount * 100)) as value_cents')
+            ->groupBy('status')->get();
         $statusCounts = array_fill_keys(array_keys(self::ORDER_STATUSES), 0);
         $orderValueCents = 0;
 
-        foreach ($orders as $order) {
-            $statusCounts[$order->status]++;
-            $orderValueCents += $this->pricing->amountCents((string) $order->total_amount);
+        foreach ($orderGroups as $group) {
+            $statusCounts[$group->status] = (int) $group->order_count;
+            $orderValueCents += (int) $group->value_cents;
         }
 
-        $paymentsByOrder = $orders->isEmpty()
-            ? collect()
-            : Payment::query()
-                ->where('status', 'berhasil')
-                ->whereHas('order', function (Builder $query) use ($timestampStart, $timestampEnd): void {
-                    $query->whereBetween('received_at', [$timestampStart, $timestampEnd]);
-                })
-                ->get(['id', 'order_id', 'amount'])
-                ->groupBy('order_id');
-        $outstandingCents = 0;
+        $outstandingCents = $this->payments->outstandingCentsForOrders($orders);
 
-        foreach ($orders as $order) {
-            if ($order->status === 'dibatalkan') {
-                continue;
-            }
-
-            $paidCents = $paymentsByOrder->get($order->getKey(), collect())
-                ->sum(fn (Payment $payment): int => $this->pricing->amountCents((string) $payment->amount));
-            $orderTotalCents = $this->pricing->amountCents((string) $order->total_amount);
-            $outstandingCents += max(0, $orderTotalCents - $paidCents);
-        }
-
-        $periodPayments = $this->successfulPaymentsBetween($timestampStart, $timestampEnd);
+        $periodPayments = $this->successfulPaymentsBetween($timestampStart, $timestampEnd)
+            ->select(['id', 'amount', 'paid_at'])->lazyById(500);
         $cashByDate = [];
 
         for ($date = $localStart->startOfDay(); $date->lessThanOrEqualTo($localEnd->startOfDay()); $date = $date->addDay()) {
@@ -128,21 +113,21 @@ class OwnerReportManager
             ->limit(5)
             ->get();
 
-        $expenseAmounts = Expense::query()
-            ->whereBetween('expense_date', [$localStart->toDateString(), $localEnd->toDateString()])
-            ->pluck('amount');
-        $expenseCents = $expenseAmounts->sum(fn (string $amount): int => $this->pricing->amountCents($amount));
+        $expenses = Expense::query()
+            ->where('expense_date', '>=', $localStart->toDateString())
+            ->where('expense_date', '<', $localEnd->addDay()->toDateString())
+            ->selectRaw('COUNT(*) as entry_count, COALESCE(SUM(ROUND(amount * 100)), 0) as cents')->first();
 
         return [
-            'orderCount' => $orders->count(),
+            'orderCount' => array_sum($statusCounts),
             'orderValueCents' => $orderValueCents,
             'cashReceivedCents' => $cashReceivedCents,
             'outstandingCents' => $outstandingCents,
             'statusCounts' => $statusCounts,
             'cashByDay' => $cashByDay,
             'bestSellingServices' => $bestSellingServices,
-            'expenseCount' => $expenseAmounts->count(),
-            'expenseCents' => $expenseCents,
+            'expenseCount' => (int) $expenses->entry_count,
+            'expenseCents' => (int) $expenses->cents,
         ];
     }
 
@@ -164,14 +149,13 @@ class OwnerReportManager
     }
 
     /**
-     * @return Collection<int, Payment>
+     * @return Builder<Payment>
      */
-    private function successfulPaymentsBetween(CarbonImmutable $start, CarbonImmutable $end): Collection
+    private function successfulPaymentsBetween(CarbonImmutable $start, CarbonImmutable $end): Builder
     {
         return Payment::query()
             ->where('status', 'berhasil')
             ->whereNotNull('paid_at')
-            ->whereBetween('paid_at', [$start, $end])
-            ->get(['id', 'amount', 'paid_at']);
+            ->whereBetween('paid_at', [$start, $end]);
     }
 }

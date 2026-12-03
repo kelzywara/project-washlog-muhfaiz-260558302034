@@ -5,11 +5,11 @@ namespace App\Livewire\Cashier;
 use App\Services\OrderPricing;
 use App\Services\OrderWorkflow;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
-use Throwable;
 
 #[Layout('layouts::dashboard', [
     'pageTitle' => 'Input Order Laundry',
@@ -19,7 +19,16 @@ use Throwable;
 class OrderCreate extends OrderFormPage
 {
     #[Locked]
-    public bool $hasSubmitted = false;
+    public string $submissionKey;
+
+    #[Locked]
+    public int $submittingCashierId;
+
+    public function mount(): void
+    {
+        $this->submissionKey = (string) Str::uuid();
+        $this->submittingCashierId = $this->cashier()->id;
+    }
 
     public function addItem(): void
     {
@@ -48,25 +57,15 @@ class OrderCreate extends OrderFormPage
     public function save(OrderWorkflow $orders): void
     {
         $cashier = $this->cashier();
+        abort_unless($cashier->id === $this->submittingCashierId, 403);
         $attributes = $this->form->validatedAttributes();
 
-        if ($this->hasSubmitted) {
-            return;
-        }
-
-        $this->hasSubmitted = true;
-
         try {
-            $order = $orders->create($cashier, $attributes);
+            $order = $orders->create($cashier, $attributes, $this->submissionKey);
         } catch (ValidationException $exception) {
-            $this->hasSubmitted = false;
             $this->addWorkflowErrors($exception);
 
             return;
-        } catch (Throwable $exception) {
-            $this->hasSubmitted = false;
-
-            throw $exception;
         }
 
         session()->flash('success', 'Order berhasil dibuat.');

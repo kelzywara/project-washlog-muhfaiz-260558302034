@@ -115,6 +115,19 @@ it('returns the specified fallback when the model finds no service information',
         ->assertSee('Maaf, informasi tersebut belum tersedia. Silakan hubungi kasir.');
 });
 
+it('sends only FAQ keywords to Groq and keeps requests with personal identifiers local', function () {
+    $customer = User::factory()->create(['role' => 'pelanggan']);
+    fakeGroqIntent('unknown');
+    $chat = Livewire::actingAs($customer)->test(Chatbot::class);
+
+    $chat->set('message', 'Akankah laundry bisa menghilangkan noda minyak anonim dari pakaian?')->call('sendMessage');
+    Http::assertSent(fn ($request): bool => $request['messages'][1]['content'] === 'laundry noda minyak pakaian');
+
+    $chat->set('message', 'Laundry untuk nota WASH-UJI123, alamat Jalan Uji, akun sintetis@example.test, sandi setrika')
+        ->call('sendMessage');
+    Http::assertSentCount(1);
+});
+
 it('validates empty and overly long messages before making an api request', function () {
     $customer = User::factory()->create(['role' => 'pelanggan']);
     fakeGroqIntent('unknown');

@@ -10,12 +10,12 @@
             </div>
         </x-card>
     @else
-        <div class="grid gap-4">
+        <div class="grid grid-cols-1 gap-4">
             @foreach ($orders as $order)
                 <x-card wire:key="customer-tracking-order-{{ $order->id }}" class="overflow-hidden p-0">
                     <div class="flex flex-col gap-4 border-b border-slate-100 bg-blue-50/50 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
                         <div class="min-w-0">
-                            <p class="text-xs font-bold uppercase tracking-[0.14em] text-wash-blue">Nomor order</p>
+                            <p class="text-xs font-bold uppercase tracking-[0.14em] text-wash-ink">Nomor order</p>
                             <h2 class="mt-1 break-all text-lg font-bold text-wash-navy">{{ $order->order_number }}</h2>
                             <p class="mt-1 text-sm text-slate-500">Diterima {{ app(\App\Services\OrderDateFormatter::class)->formatReceivedAt($order->received_at) }}</p>
                         </div>

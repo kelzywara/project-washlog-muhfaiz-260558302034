@@ -7,11 +7,14 @@
         <x-card class="p-5 sm:p-7">
             <div class="flex flex-col gap-4 border-b border-slate-100 pb-5 sm:flex-row sm:items-start sm:justify-between">
                 <div class="min-w-0">
-                    <p class="text-xs font-bold uppercase tracking-[0.14em] text-wash-blue">Nomor order</p>
+                    <p class="text-xs font-bold uppercase tracking-[0.14em] text-wash-ink">Nomor order</p>
                     <h2 class="mt-1 break-all text-xl font-bold text-wash-navy sm:text-2xl">{{ $order->order_number }}</h2>
                     <p class="mt-2 text-sm text-slate-500">Diterima {{ $dates->formatReceivedAt($order->received_at) }}</p>
                 </div>
-                <x-status-badge :status="$order->status" />
+                <div class="space-y-2 sm:text-right">
+                    <x-status-badge :status="$order->status" />
+                    <p class="text-sm text-slate-600">Pembayaran {{ $paymentStatus }}</p>
+                </div>
             </div>
 
             <div class="mt-6">

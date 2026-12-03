@@ -30,7 +30,7 @@
         ? $navigation
         : array_slice($navigation, 0, 3);
     $mobileNavigationColumns = match ($role) {
-        'owner' => 'grid-cols-6',
+        'owner' => 'grid-cols-3 min-[430px]:grid-cols-6',
         'pelanggan' => 'grid-cols-4',
         default => 'grid-cols-3',
     };
@@ -42,20 +42,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#101C2E">
     <title>@yield('title', $title ?? 'Workspace | Washlog')</title>
+    @fonts
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
 <body data-session-protected class="min-h-dvh bg-[#f5f9fd] font-sans text-slate-900 antialiased">
+    <a href="#workspace-content" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-white focus:px-4 focus:py-3 focus:text-wash-navy">Lewati ke konten</a>
     <x-flash-alerts />
     <div class="min-h-dvh lg:pl-72">
-        <aside class="fixed inset-y-0 left-0 z-30 hidden w-72 flex-col bg-wash-navy px-5 py-6 text-white lg:flex">
+        <aside class="wash-dark fixed inset-y-0 left-0 z-30 hidden w-72 flex-col overflow-y-auto bg-wash-navy px-5 py-6 text-white lg:flex">
             <a href="{{ url('/') }}" class="px-3 text-xl font-extrabold tracking-tight text-white" aria-label="Washlog, beranda">WASHLOG<span class="text-wash-gold">.</span></a>
             <div class="mt-8 rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-4">
                 <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-wash-gold">Workspace</p>
                 <p class="mt-1 text-lg font-bold">{{ $roleLabel }}</p>
             </div>
             <nav class="mt-8 flex-1 space-y-1" aria-label="Navigasi utama">
-                <p class="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">Menu</p>
+                <p class="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-300">Menu</p>
                 @foreach ($navigation as $item)
                     <x-nav-item
                         :href="$item['href']"
@@ -63,6 +65,7 @@
                         :active="$item['route'] !== null && request()->routeIs($item['route'])"
                         :disabled="$item['href'] === null"
                         :navigate="$item['navigate'] ?? false"
+                        dark
                     />
                 @endforeach
             </nav>
@@ -81,9 +84,9 @@
             <header class="sticky top-0 z-20 border-b border-slate-200/80 bg-white">
                 <div class="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:min-h-[4.75rem] lg:px-10">
                     <div class="flex min-w-0 items-center gap-3">
-                        <a href="{{ url('/') }}" class="text-lg font-extrabold tracking-tight text-wash-navy lg:hidden" aria-label="Washlog, beranda">WASHLOG<span class="text-wash-blue">.</span></a>
+                        <a href="{{ url('/') }}" class="text-lg font-extrabold tracking-tight text-wash-navy lg:hidden" aria-label="Washlog, beranda">WASHLOG<span class="text-wash-ink">.</span></a>
                     <div class="hidden lg:block">
-                            <p class="text-[10px] font-bold uppercase tracking-[0.16em] text-wash-blue">Washlog</p>
+                            <p class="text-[10px] font-bold uppercase tracking-[0.16em] text-wash-ink">Washlog</p>
                             <p class="text-sm font-semibold text-wash-navy">{{ $roleLabel }} workspace</p>
                         </div>
                     </div>
@@ -94,10 +97,10 @@
                 </div>
             </header>
 
-            <main class="mx-auto max-w-7xl px-4 pb-28 pt-7 sm:px-6 sm:pt-9 lg:px-10 lg:pb-12">
+            <main id="workspace-content" tabindex="-1" @class(['mx-auto max-w-7xl px-4 pt-7 sm:px-6 sm:pt-9 lg:px-10 lg:pb-12', 'pb-40 min-[430px]:pb-28' => $role === 'owner', 'pb-28' => $role !== 'owner'])>
                 <div class="mb-7 flex flex-col justify-between gap-4 sm:mb-9 sm:flex-row sm:items-end">
                     <div>
-                    <p class="text-[11px] font-bold uppercase tracking-[0.16em] text-wash-blue">{{ $roleLabel }} / Washlog</p>
+                    <p class="text-[11px] font-bold uppercase tracking-[0.16em] text-wash-ink">{{ $roleLabel }} / Washlog</p>
                         <h1 class="mt-1 text-3xl font-extrabold leading-tight tracking-tight text-wash-navy sm:text-4xl">@yield('page-title', $pageTitle ?? $title ?? 'Dashboard')</h1>
                         @hasSection('page-description')
                             <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-600 sm:text-base">@yield('page-description')</p>

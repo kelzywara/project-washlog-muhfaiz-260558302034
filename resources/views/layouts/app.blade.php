@@ -5,12 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#48A2FA">
     <title>@yield('title', $title ?? 'Akun | Washlog')</title>
+    @fonts
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
 <body class="min-h-screen bg-wash-navy font-sans text-slate-900 antialiased">
     <x-flash-alerts />
-    <div class="relative isolate flex min-h-screen flex-col overflow-hidden bg-wash-blue">
+    <div class="wash-dark relative isolate flex min-h-screen flex-col overflow-hidden bg-wash-ink">
         <div class="pointer-events-none absolute inset-0 hero-grid opacity-30" aria-hidden="true"></div>
 
         <header class="relative z-10 mx-auto flex w-full max-w-7xl items-center justify-between px-5 py-5 sm:px-8 lg:px-10">
@@ -48,7 +49,7 @@
         </main>
 
         <footer class="relative z-10 mx-auto w-full max-w-7xl px-5 pb-6 text-center text-xs text-wash-muted sm:px-8 lg:px-10">
-            © 2026 Washlog. All rights reserved.
+            © {{ now()->year }} Washlog.
         </footer>
     </div>
     @livewireScripts

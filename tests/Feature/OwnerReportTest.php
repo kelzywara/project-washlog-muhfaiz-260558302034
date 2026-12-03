@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\User;
+use App\Services\OwnerReportManager;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
@@ -127,6 +128,30 @@ it('separates order value, period cash receipts, and current outstanding balance
         ->assertSee('Dibatalkan')
         ->assertSee('Sisa tagihan aktif')
         ->assertDontSee('Pelanggan Privat Laporan');
+});
+
+it('includes outstanding balances across report batches without rounding away cents', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $customer = ownerReportCustomer();
+    $receivedAt = ownerReportTimestamp('2026-11-02 10:00:00');
+
+    Order::query()->insert(array_map(fn (int $index): array => [
+        'order_number' => 'WASH-RPT-BATCH-'.$index,
+        'customer_id' => $customer->id,
+        'created_by' => $cashier->id,
+        'status' => 'diterima',
+        'received_at' => $receivedAt,
+        'subtotal' => '100.01',
+        'total_amount' => '100.01',
+    ], range(1, 500)));
+    $lastOrder = ownerReportOrder($cashier, $customer, 'WASH-RPT-BATCH-501', '2026-11-02 10:00:00', '100.01');
+    ownerReportPayment($lastOrder, '87.65', 'berhasil', '2026-11-02 10:05:00');
+
+    $report = app(OwnerReportManager::class)->summarize('2026-11-02', '2026-11-02');
+
+    expect($report['orderCount'])->toBe(501)
+        ->and($report['outstandingCents'])->toBe(5_001_736)
+        ->and($report['cashReceivedCents'])->toBe(8_765);
 });
 
 it('groups daily cash receipts by WIB date and includes both local day boundaries', function () {

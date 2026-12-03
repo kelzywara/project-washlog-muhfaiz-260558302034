@@ -5,9 +5,9 @@
         ? 'group flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[10px] font-semibold transition duration-150'
         : 'group flex min-h-12 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition duration-150';
     $stateClasses = $active
-        ? ($dark ? 'bg-wash-gold text-wash-navy shadow-sm' : 'bg-wash-blue text-white shadow-sm shadow-wash-blue/20')
+        ? ($dark ? 'bg-wash-gold text-wash-navy shadow-sm' : 'bg-wash-ink text-white shadow-sm shadow-wash-blue/20')
         : ($dark ? 'text-slate-300 hover:bg-white/10 hover:text-white' : 'text-slate-600 hover:bg-wash-soft hover:text-wash-navy');
-    $iconClasses = $active && ! $dark ? 'text-wash-gold' : ($dark && ! $active ? 'text-slate-400 group-hover:text-wash-gold' : 'text-wash-blue');
+    $iconClasses = $active ? ($dark ? 'text-wash-navy' : 'text-wash-gold') : ($dark ? 'text-slate-300 group-hover:text-wash-gold' : 'text-wash-ink');
 @endphp
 
 @if ($disabled || ! $href)

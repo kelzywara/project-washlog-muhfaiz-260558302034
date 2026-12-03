@@ -1,14 +1,14 @@
 <div class="receipt-screen mx-auto w-full max-w-[420px]">
     <div class="receipt-screen-only mb-4 flex items-center justify-between gap-3">
-        <a href="{{ route('kasir.order.show', $order) }}" class="inline-flex min-h-11 items-center rounded-full border border-blue-200 bg-white px-4 text-sm font-semibold text-wash-blue transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wash-blue">Kembali</a>
-        <button type="button" onclick="window.print()" class="inline-flex min-h-11 items-center rounded-full bg-wash-blue px-5 text-sm font-bold text-white transition hover:bg-wash-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wash-gold">Cetak Nota</button>
+        <a href="{{ route('kasir.order.show', $order) }}" class="inline-flex min-h-11 items-center rounded-full border border-blue-200 bg-white px-4 text-sm font-semibold text-wash-ink transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wash-blue">Kembali</a>
+        <button type="button" onclick="window.print()" class="inline-flex min-h-11 items-center rounded-full bg-wash-ink px-5 text-sm font-bold text-white transition hover:bg-wash-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wash-gold">Cetak Nota</button>
     </div>
 
     @php
         $receiptPaymentStatus = match ($paymentSummary['paymentStatus']) {
-            'Lunas' => 'Lunas',
             'Dibayar sebagian' => 'Bayar Sebagian',
-            default => 'Belum Bayar',
+            'Belum dibayar' => 'Belum Bayar',
+            default => $paymentSummary['paymentStatus'],
         };
         $paymentStatusClasses = match ($receiptPaymentStatus) {
             'Lunas' => 'border-emerald-300 bg-emerald-50 text-emerald-900',
@@ -19,9 +19,9 @@
 
     <article class="receipt-paper overflow-hidden rounded-[1.65rem] border border-blue-100 bg-white px-5 py-6 shadow-[0_24px_65px_-35px_rgba(16,27,66,0.55)] sm:px-7 sm:py-7">
         <header class="border-b border-dashed border-blue-200 pb-5 text-center">
-            <p class="text-[1.7rem] font-extrabold leading-none tracking-[-0.055em] text-wash-navy">WASHLOG<span class="text-wash-blue">.</span></p>
+            <p class="text-[1.7rem] font-extrabold leading-none tracking-[-0.055em] text-wash-navy">WASHLOG<span class="text-wash-ink">.</span></p>
             <p class="mt-1.5 text-xs font-medium tracking-wide text-slate-500">Laundry Management</p>
-            <h1 class="mt-5 inline-flex rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-[0.65rem] font-bold uppercase tracking-[0.16em] text-wash-blue">Nota Pembayaran</h1>
+            <h1 class="mt-5 inline-flex rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-[0.65rem] font-bold uppercase tracking-[0.16em] text-wash-ink">Nota Pembayaran</h1>
             <p class="receipt-order-number mt-3 text-sm font-bold leading-5 text-wash-navy">{{ $order->order_number }}</p>
             <p class="mt-1.5 text-xs leading-5 text-slate-600">{{ $dates->formatReceivedAt($order->received_at) }} WIB</p>
         </header>
@@ -33,7 +33,7 @@
             </div>
             <div class="sm:text-right">
                 <p class="text-[0.65rem] font-bold uppercase tracking-[0.14em] text-slate-500">Status cucian</p>
-                <p class="mt-1 text-sm font-semibold text-wash-blue">{{ ucfirst(str_replace('_', ' ', $order->status)) }}</p>
+                <p class="mt-1 text-sm font-semibold text-wash-ink">{{ ucfirst(str_replace('_', ' ', $order->status)) }}</p>
             </div>
         </section>
 
@@ -64,8 +64,8 @@
                 <div class="flex items-baseline justify-between gap-4"><dt class="text-slate-600">Subtotal</dt><dd class="font-semibold text-slate-800">{{ $pricing->formatRupiah((string) $order->subtotal) }}</dd></div>
                 <div class="flex items-baseline justify-between gap-4"><dt class="text-slate-600">Diskon</dt><dd class="font-semibold text-slate-800">− {{ $pricing->formatRupiah((string) $order->discount_amount) }}</dd></div>
                 <div class="receipt-total-row mt-4 flex items-baseline justify-between gap-4 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-3">
-                    <dt class="font-extrabold text-wash-navy">Total tagihan</dt>
-                    <dd class="text-base font-extrabold text-wash-blue">{{ $pricing->formatRupiah((string) $order->total_amount) }}</dd>
+                    <dt class="font-extrabold text-wash-navy">{{ $order->status === 'dibatalkan' ? 'Total order tercatat' : 'Total tagihan' }}</dt>
+                    <dd class="text-base font-extrabold text-wash-ink">{{ $pricing->formatRupiah((string) $order->total_amount) }}</dd>
                 </div>
                 <div class="flex items-baseline justify-between gap-4 pt-1"><dt class="text-slate-600">Sudah dibayar</dt><dd class="font-semibold text-slate-800">{{ $pricing->formatRupiah($pricing->formatCents($paymentSummary['paidCents'])) }}</dd></div>
                 <div class="flex items-baseline justify-between gap-4"><dt class="font-semibold text-slate-700">Sisa tagihan</dt><dd class="font-bold text-wash-navy">{{ $pricing->formatRupiah($pricing->formatCents($paymentSummary['remainingCents'])) }}</dd></div>

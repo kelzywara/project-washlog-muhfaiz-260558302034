@@ -1,58 +1,67 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Washlog
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Washlog membantu usaha laundry mencatat pesanan, mengikuti pengerjaan, mencatat pembayaran, dan meninjau arus kas. Aplikasi ini dikembangkan sebagai final project SKL Politeknik IDN Bogor.
 
-## About Laravel
+## Alur pengguna
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+| Role | Pekerjaan utama |
+| --- | --- |
+| Owner | Mengelola layanan, pelanggan, dan akun kasir. Meninjau dashboard, mencatat dan mengoreksi pengeluaran, melihat laporan, dan memeriksa prediksi pesanan tujuh hari. |
+| Kasir | Memilih pelanggan dan layanan, membuat atau mengedit pesanan, memperbarui status, mencatat pembayaran sebagian atau pelunasan, mencari riwayat, dan mencetak nota. |
+| Pelanggan | Mendaftar dengan email, memantau pesanan dan status pembayaran, membaca notifikasi, memperbarui profil, serta bertanya melalui chatbot FAQ. |
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+Status reguler bergerak dari diterima, diproses, siap diambil, hingga selesai saat pelanggan mengambil pesanan. Pesanan selesai yang belum lunas tetap bisa ditemukan dan dilunasi melalui riwayat kasir. Owner dapat memverifikasi akun tujuan dan nota sebelum menautkan riwayat pelanggan lepas. Pembayaran dicatat oleh kasir setelah dikonfirmasi secara operasional.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Stack dan arsitektur
 
-## Learning Laravel
+- Laravel 13, Livewire 4, Blade, Eloquent, dan MySQL. PHP produksi minimum **8.4.1** berdasarkan dependensi terkunci. Pakai PHP 64-bit untuk perhitungan nominal integer. PHP 8.5 digunakan saat pengujian.
+- Tailwind CSS 4, Vite 8, dan SweetAlert2. Vite membutuhkan Node.js **20.19+ pada cabang 20** atau **22.12+**. Gunakan Composer 2.
+- Siapkan `pdo_mysql`, OpenSSL, DOM/XML, Fileinfo, Mbstring, dan ekstensi lain yang dilaporkan `composer check-platform-reqs --lock`. Aktifkan `pdo_sqlite` untuk suite SQLite.
+- Rute ada di `routes/web.php`. Halaman dan aksi interaktif ada di `app/Livewire` dan `resources/views`. Logika transaksi, laporan, dan prediksi ada di `app/Services`. Migration adalah sumber skema yang dijalankan. [Rancangan database](docs/database-design.md)
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+Nilai dan unit layanan disimpan sebagai snapshot pada item pesanan. Satu pengiriman form pesanan atau pembayaran memiliki identitas persisten. Laporan membedakan nilai pesanan tercatat, kas yang benar-benar diterima, tagihan, dan biaya. Arus kas bersih adalah kas diterima dikurangi pengeluaran pada periode WIB.
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Pengembangan lokal dengan Herd
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+1. Sediakan database MySQL **khusus lokal**. Pada checkout baru, salin `.env.example` ke `.env`. Pertahankan file yang sudah ada jika sedang mengerjakan instalasi lama.
+2. Isi pengaturan `DB_CONNECTION=mysql`, host, port, nama database lokal, dan kredensial lokal melalui `.env`. Gunakan URL Herd untuk `APP_URL`.
+3. Jalankan perintah berikut. Jalankan `key:generate` sekali pada instalasi lokal baru.
 
-## Agentic Development
+   ```bash
+   composer install
+   php artisan key:generate
+   php artisan migrate
+   npm ci
+   npm run build
+   ```
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+4. Buka situs Herd. Untuk HMR, jalankan `npm run dev`. Akun demo opsional dapat disiapkan melalui seeder proyek pada database lokal kosong. `php artisan washlog:demo-accounts` menyediakan pengelolaan akun demo di lingkungan lokal.
+5. Untuk chatbot eksternal opsional, isi `GROQ_API_KEY` dan `GROQ_MODEL`. FAQ katalog tetap dapat dijawab lokal. Fallback eksternal menerima kata kunci laundry terbatas ketika konfigurasi aktif.
+
+## Pengujian dan demo
+
+`phpunit.xml` memakai SQLite in-memory secara default. Periksa environment yang diwariskan shell serta cache konfigurasi sebelum menjalankan suite. Tes feature menggunakan `RefreshDatabase`, sehingga MySQL harus berupa instance dan database khusus pengujian.
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+php vendor/bin/pest --compact
+php vendor/bin/pint --dirty --format agent
+npm run build
+composer audit --locked
+npm audit
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Demo mentor dapat memakai tiga akun staging. Owner menyiapkan tarif. Kasir memasukkan pesanan, pembayaran sebagian, dan perubahan status. Pelanggan memeriksa tracking dan notifikasi. Kasir melunasi dan mencetak nota. Owner mencatat biaya lalu mencocokkan ringkasan kas. Pada prediksi, jelaskan pembagian waktu latih/uji, MAE, pembanding historis, dan perbedaan mode demo sintetis dengan data operasional. [Laporan verifikasi dan prosedur HostData](docs/final-audit-report.md)
 
-## Contributing
+## Update HostData dan pemulihan
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Washlog sudah memiliki deployment HostData. Perbarui melalui rilis yang disetujui dengan backup aplikasi dan database, uji pemulihan terisolasi, aset produksi yang cocok, dan migration incremental. Pertahankan `.env` hosting, `APP_KEY`, serta akun yang sudah tersedia. Pastikan document root menuju `public/`. Untuk rollback aplikasi, pulihkan source dan aset dari rilis yang sama, kemudian bangun ulang cache. Pertahankan skema aditif saat hanya mengembalikan versi aplikasi agar metadata transaksi baru tetap tersedia. [Langkah update dan rollback](docs/final-audit-report.md)
 
-## Code of Conduct
+## Pemecahan masalah
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+| Gejala | Pemeriksaan |
+| --- | --- |
+| MySQL menolak sambungan | Cek layanan, host, port, izin akun, dan `php artisan migrate:status` pada lingkungan tujuan yang sudah dipastikan. |
+| Vite manifest hilang atau aset 404 | Jalankan build lalu cocokkan manifest dengan isi `public/build`. Periksa apakah file `public/hot` tertinggal pada rilis. |
+| Livewire mengembalikan 419 | Muat ulang halaman. Periksa HTTPS, domain cookie, session driver, dan cache konfigurasi jika berulang. |
+| Hosting menolak dependensi | Periksa PHP CLI dan PHP web, lalu jalankan `composer check-platform-reqs --lock --no-dev`. |
+| Owner gagal menonaktifkan kasir | Selesaikan pesanan aktif dan lunasi tagihan yang masih menjadi tanggung jawab kasir tersebut. |

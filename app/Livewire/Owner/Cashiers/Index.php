@@ -44,8 +44,10 @@ class Index extends OwnerCashierComponent
 
     public function deactivateCashier(CashierManagement $cashiers, int $cashierId): void
     {
-        if (! $cashiers->deactivate($cashierId)) {
-            $this->dispatch('washlog-alert', type: 'error', message: 'Akun yang sedang digunakan tidak dapat dinonaktifkan.');
+        $restriction = $cashiers->deactivate($cashierId);
+
+        if ($restriction !== null) {
+            $this->dispatch('washlog-alert', type: 'error', message: $restriction);
 
             return;
         }

@@ -4,6 +4,7 @@ namespace App\Livewire\Customers\Tracking;
 
 use App\Models\Order;
 use App\Services\OrderDateFormatter;
+use App\Services\OrderPaymentManager;
 use App\Services\OrderPricing;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Layout;
@@ -43,6 +44,7 @@ class Show extends Component
             'order' => $order,
             'dates' => $dates,
             'pricing' => app(OrderPricing::class),
+            'paymentStatus' => app(OrderPaymentManager::class)->summary($order)['paymentStatus'],
         ]);
     }
 
@@ -53,7 +55,7 @@ class Show extends Component
     {
         return Order::query()
             ->whereKey($orderId)
-            ->whereHas('customer', fn ($query) => $query->where('user_id', auth()->id()))
+            ->whereHas('customer', fn ($query) => $query->visibleTo(auth()->id()))
             ->with($relations)
             ->firstOrFail();
     }

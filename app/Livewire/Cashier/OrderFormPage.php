@@ -5,6 +5,7 @@ namespace App\Livewire\Cashier;
 use App\Livewire\Cashier\Forms\OrderForm;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Service;
 use App\Models\User;
 use App\Services\OrderPricing;
@@ -14,6 +15,8 @@ use Livewire\Component;
 abstract class OrderFormPage extends Component
 {
     public OrderForm $form;
+
+    public string $customerSearch = '';
 
     public function boot(): void
     {
@@ -44,6 +47,7 @@ abstract class OrderFormPage extends Component
      *     customers: Collection<int, Customer>,
      *     services: Collection<int, Service>,
      *     selectedServices: Collection<int, Service>,
+     *     snapshots: Collection<int, OrderItem>,
      *     itemSummaries: array<int, string>,
      *     previewSubtotal: string,
      *     previewDiscount: string,
@@ -53,14 +57,25 @@ abstract class OrderFormPage extends Component
      */
     protected function formViewData(OrderPricing $pricing, ?Order $order = null): array
     {
-        $existingServiceIds = $order?->items
-            ->pluck('service_id')
-            ->filter()
-            ->map(fn (int|string $serviceId): int => (int) $serviceId)
-            ->all() ?? [];
-        $customers = Customer::query()->with('user')->orderBy('name')->get();
+        $snapshots = $order?->items->keyBy(fn (OrderItem $item): int => $item->service_id ?? -$item->id) ?? new Collection;
+        $search = mb_substr(trim($this->customerSearch), 0, 80);
+        $customers = Customer::query()->with('user:id,name,phone')
+            ->whereNull('history_user_id')
+            ->when($search !== '', fn ($query) => $query->where(fn ($matches) => $matches
+                ->whereLike('name', '%'.$search.'%')
+                ->orWhereLike('phone', '%'.$search.'%')
+                ->orWhereHas('user', fn ($user) => $user->whereLike('name', '%'.$search.'%')->orWhereLike('phone', '%'.$search.'%'))))
+            ->orderBy('name')->orderBy('id')->limit(30)->get();
+
+        $selectedCustomerId = (int) $this->form->customerId;
+        if ($selectedCustomerId > 0 && ! $customers->contains($selectedCustomerId)) {
+            $selectedCustomer = Customer::query()->with('user:id,name,phone')->find($selectedCustomerId);
+            if ($selectedCustomer !== null) {
+                $customers->prepend($selectedCustomer);
+            }
+        }
         $services = Service::query()
-            ->where(fn ($query) => $query->where('is_active', true)->orWhereIn('id', $existingServiceIds))
+            ->where(fn ($query) => $query->where('is_active', true)->orWhereIn('id', $snapshots->keys()->all()))
             ->orderBy('name')
             ->get();
         $selectedServices = $services->keyBy('id');
@@ -71,21 +86,24 @@ abstract class OrderFormPage extends Component
             $serviceId = is_scalar($item['service_id'] ?? null) ? (int) $item['service_id'] : 0;
             $quantity = is_scalar($item['quantity'] ?? null) ? (string) $item['quantity'] : '';
             $service = $selectedServices->get($serviceId);
+            $snapshot = $snapshots->get($serviceId);
 
-            if ($service === null) {
+            if ($service === null && $snapshot === null) {
                 $itemSummaries[$index] = 'Pilih layanan untuk melihat satuan dan perkiraan total.';
 
                 continue;
             }
 
-            $summary = 'Satuan: '.$service->unit.' · Tarif: '.$pricing->formatRupiah((string) $service->price);
+            $unit = $snapshot?->unit ?? $service->unit;
+            $unitPrice = $snapshot?->unit_price ?? $service->price;
+            $summary = 'Satuan: '.$unit.' · Tarif: '.$pricing->formatRupiah($unitPrice);
             $lineTotalCents = null;
 
             if (preg_match('/\A\d{1,7}(?:\.\d{1,3})?\z/', $quantity) === 1 && (float) $quantity > 0) {
                 $fraction = explode('.', $quantity, 2)[1] ?? '';
 
-                if ($service->unit === 'kg' || trim($fraction, '0') === '') {
-                    $lineTotalCents = $pricing->lineTotalCents((string) $service->price, $quantity);
+                if ($unit === 'kg' || trim($fraction, '0') === '') {
+                    $lineTotalCents = $pricing->lineTotalCents($unitPrice, $quantity);
                 }
             }
 
@@ -107,6 +125,7 @@ abstract class OrderFormPage extends Component
             'customers' => $customers,
             'services' => $services,
             'selectedServices' => $selectedServices,
+            'snapshots' => $snapshots,
             'itemSummaries' => $itemSummaries,
             'previewSubtotal' => $pricing->formatRupiah($pricing->formatCents($subtotalCents)),
             'previewDiscount' => $pricing->formatRupiah($pricing->formatCents($discountCents)),

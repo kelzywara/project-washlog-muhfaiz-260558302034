@@ -3,6 +3,7 @@
 namespace App\Livewire\Customers;
 
 use App\Models\Customer;
+use App\Services\CustomerManagement;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Livewire\Attributes\Layout;
@@ -18,6 +19,14 @@ class Show extends CustomerComponent
 {
     #[Locked]
     public int $customerId;
+
+    public string $historyEmail = '';
+
+    public string $historyOrderNumber = '';
+
+    public string $ownerPassword = '';
+
+    public bool $identityVerified = false;
 
     public function mount(Customer $customer): void
     {
@@ -39,5 +48,29 @@ class Show extends CustomerComponent
             'indexRoute' => route(auth()->user()->role.'.pelanggan.index'),
             'editRoute' => route(auth()->user()->role.'.pelanggan.edit', $customer),
         ]);
+    }
+
+    public function linkHistory(CustomerManagement $customers): void
+    {
+        abort_unless(auth()->user()?->role === 'owner', 403);
+
+        try {
+            $validated = $this->validate([
+                'historyEmail' => ['required', 'email', 'max:255'],
+                'historyOrderNumber' => ['required', 'string', 'max:32'],
+                'ownerPassword' => ['required', 'current_password'],
+                'identityVerified' => ['accepted'],
+            ], [
+                'ownerPassword.current_password' => 'Kata sandi owner tidak sesuai.',
+                'identityVerified.accepted' => 'Konfirmasi bahwa identitas pemilik nota telah diperiksa.',
+            ]);
+
+            $customers->linkHistory($this->customerId, auth()->id(), $validated['historyEmail'], $validated['historyOrderNumber']);
+        } finally {
+            $this->ownerPassword = '';
+        }
+
+        $this->reset('historyEmail', 'historyOrderNumber', 'identityVerified');
+        $this->dispatch('washlog-alert', type: 'success', message: 'Riwayat pesanan berhasil ditautkan.');
     }
 }

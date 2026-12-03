@@ -4,8 +4,13 @@ use App\Livewire\Owner\Cashiers\Create as CreateCashier;
 use App\Livewire\Owner\Cashiers\Edit as EditCashier;
 use App\Livewire\Owner\Cashiers\Index as IndexCashiers;
 use App\Livewire\Owner\Cashiers\ResetPassword as ResetCashierPassword;
+use App\Models\Customer;
+use App\Models\Order;
 use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Session;
+use Illuminate\Testing\TestResponse;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
@@ -287,3 +292,117 @@ it('requires matching password confirmation and never includes passwords in the 
     expect(Hash::check('cashier-new-123', $cashier->fresh()->password))->toBeTrue()
         ->and(session('success'))->toBe('Password kasir berhasil diatur ulang.');
 });
+
+function cashierBrowserRequest(string $method, string $uri, ?string $cookie = null, array $payload = [], bool $sameOrigin = true): TestResponse
+{
+    Auth::forgetGuards();
+    app()->forgetInstance('auth.driver');
+    Session::forgetDrivers();
+    app()->forgetInstance('session.store');
+    app('livewire')->flushState();
+
+    $cookies = $cookie === null ? [] : [config('session.cookie') => $cookie];
+    $headers = $method === 'POST' ? ['CONTENT_TYPE' => 'application/json', 'HTTP_X_LIVEWIRE' => '1'] : [];
+
+    if ($sameOrigin) {
+        $headers['HTTP_SEC_FETCH_SITE'] = 'same-origin';
+    }
+
+    return test()->call($method, $uri, [], $cookies, [], $headers, json_encode($payload, JSON_THROW_ON_ERROR));
+}
+
+function cashierLivewireForm(TestResponse $page, string $component, string $method, array $updates = []): array
+{
+    preg_match_all('/\bwire:snapshot="([^"]+)"/', $page->getContent(), $matches);
+
+    foreach ($matches[1] as $attribute) {
+        $snapshot = html_entity_decode($attribute, ENT_QUOTES, 'UTF-8');
+        $metadata = json_decode($snapshot, true, flags: JSON_THROW_ON_ERROR)['memo'];
+
+        if ($metadata['name'] === $component) {
+            return ['components' => [[
+                'snapshot' => $snapshot,
+                'updates' => $updates,
+                'calls' => [['path' => '', 'method' => $method, 'params' => []]],
+            ]]];
+        }
+    }
+
+    throw new RuntimeException("Component {$component} is missing from the response.");
+}
+
+it('revokes existing database sessions of the cashier after an owner password reset', function () {
+    config(['session.driver' => 'database', 'session.connection' => config('database.default'), 'session.table' => 'sessions']);
+    app()->instance('env', 'local');
+
+    $cashier = User::factory()->create(['role' => 'kasir', 'password' => Hash::make('cashier-old-password')]);
+    $owner = User::factory()->create(['role' => 'owner', 'password' => Hash::make('owner-current-password')]);
+    $customer = Customer::query()->create(['name' => 'Pelanggan Regresi Sesi']);
+    $order = Order::query()->create([
+        'order_number' => 'WASH-SESSION-001',
+        'customer_id' => $customer->id,
+        'created_by' => $cashier->id,
+        'status' => 'diterima',
+        'subtotal' => '20000.00',
+        'total_amount' => '20000.00',
+    ]);
+    $cookieName = config('session.cookie');
+    $updateUri = app('livewire')->getUpdateUri();
+
+    $login = function (User $user, string $password) use ($cookieName, $updateUri): TestResponse {
+        $page = cashierBrowserRequest('GET', route('login'))->assertOk();
+
+        return cashierBrowserRequest('POST', $updateUri, $page->getCookie($cookieName, false)->getValue(), cashierLivewireForm(
+            $page, 'auth.login', 'authenticate', ['email' => $user->email, 'password' => $password],
+        ));
+    };
+    $cashierLogin = $login($cashier, 'cashier-old-password')->assertOk()
+        ->assertJsonPath('components.0.effects.redirect', route('kasir.dashboard'));
+    $cashierCookie = $cashierLogin->getCookie($cookieName, false)->getValue();
+    $secondCashierCookie = $login($cashier, 'cashier-old-password')->assertOk()
+        ->getCookie($cookieName, false)->getValue();
+    $ownerCookie = $login($owner, 'owner-current-password')->assertOk()
+        ->getCookie($cookieName, false)->getValue();
+
+    $orderPage = cashierBrowserRequest('GET', route('kasir.order.show', $order), $cashierCookie)->assertOk();
+    $paymentForm = cashierLivewireForm($orderPage, 'cashier.order-show', 'recordPayment', ['paymentAmount' => '5000.00']);
+    cashierBrowserRequest('POST', $updateUri, $cashierCookie, $paymentForm)->assertOk();
+    $orderPage = cashierBrowserRequest('GET', route('kasir.order.show', $order), $cashierCookie)->assertOk();
+    $paymentForm = cashierLivewireForm($orderPage, 'cashier.order-show', 'recordPayment', ['paymentAmount' => '6000.00']);
+    $staleToken = session()->token();
+    $this->assertDatabaseHas('payments', ['order_id' => $order->id, 'amount' => '5000.00', 'status' => 'berhasil']);
+    $this->assertDatabaseHas('sessions', ['user_id' => $cashier->id]);
+
+    $resetPage = cashierBrowserRequest('GET', route('owner.kasir.password.edit', $cashier), $ownerCookie)->assertOk();
+    $resetForm = cashierLivewireForm($resetPage, 'owner.cashiers.reset-password', 'save', [
+        'form.current_password' => 'owner-current-password',
+        'form.password' => 'cashier-new-password',
+        'form.password_confirmation' => 'cashier-new-password',
+    ]);
+    cashierBrowserRequest('POST', $updateUri, $ownerCookie, $resetForm)
+        ->assertOk()
+        ->assertJsonPath('components.0.effects.redirect', route('owner.kasir.index'));
+
+    $this->assertDatabaseMissing('sessions', ['user_id' => $cashier->id]);
+    $this->assertDatabaseHas('sessions', ['user_id' => $owner->id]);
+    cashierBrowserRequest('GET', route('kasir.dashboard'), $secondCashierCookie)->assertRedirect(route('login'));
+    cashierBrowserRequest('POST', $updateUri, $cashierCookie, ['_token' => $staleToken, ...$paymentForm], sameOrigin: false)->assertStatus(419);
+    cashierBrowserRequest('POST', $updateUri, $cashierCookie, $paymentForm)->assertUnauthorized();
+    $this->assertDatabaseCount('payments', 1);
+    cashierBrowserRequest('GET', route('owner.dashboard'), $ownerCookie)->assertOk();
+
+    $login($cashier, 'cashier-old-password')->assertOk()->assertJsonMissingPath('components.0.effects.redirect');
+    $newLogin = $login($cashier, 'cashier-new-password')->assertOk()
+        ->assertJsonPath('components.0.effects.redirect', route('kasir.dashboard'));
+    cashierBrowserRequest('GET', route('kasir.order.show', $order), $newLogin->getCookie($cookieName, false)->getValue())->assertOk();
+});
+
+it('forbids other roles from resetting a cashier password', function (string $role) {
+    $cashier = User::factory()->create(['role' => 'kasir', 'password' => Hash::make('cashier-current-password')]);
+    $this->actingAs(User::factory()->create(['role' => $role]))
+        ->get(route('owner.kasir.password.edit', $cashier))
+        ->assertForbidden();
+
+    Livewire::test(ResetCashierPassword::class, ['cashier' => $cashier])->assertForbidden();
+    expect(Hash::check('cashier-current-password', $cashier->fresh()->password))->toBeTrue();
+})->with(['kasir', 'pelanggan']);

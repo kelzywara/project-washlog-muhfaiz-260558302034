@@ -19,7 +19,7 @@
         <div class="mb-5 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-end sm:p-5">
             <div class="min-w-0 flex-1 space-y-2">
                 <label for="service-search" class="block text-sm font-semibold text-slate-700">Cari layanan</label>
-                <input id="service-search" type="search" wire:model.live.debounce.300ms="search" placeholder="Contoh: Cuci kiloan" class="min-h-12 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-wash-blue focus:ring-4 focus:ring-wash-blue/10">
+                <input id="service-search" type="search" wire:model.live.debounce.300ms="search" placeholder="Contoh: Cuci kiloan" class="min-h-12 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-wash-blue focus:ring-4 focus:ring-wash-blue/10">
             </div>
             <div class="space-y-2 sm:w-52">
                 <label for="service-status" class="block text-sm font-semibold text-slate-700">Status layanan</label>
@@ -39,7 +39,7 @@
         @if ($services->isEmpty())
             <x-card class="grid min-h-64 place-items-center px-6 py-12 text-center">
                 <div class="max-w-sm">
-                    <span class="mx-auto grid size-14 place-items-center rounded-2xl bg-blue-50 text-2xl text-wash-blue" aria-hidden="true">✦</span>
+                    <span class="mx-auto grid size-14 place-items-center rounded-2xl bg-blue-50 text-2xl text-wash-ink" aria-hidden="true">✦</span>
                     <h3 class="mt-4 font-semibold text-wash-navy">{{ $normalizedSearch !== '' || $status !== 'all' ? 'Layanan tidak ditemukan' : 'Belum ada layanan' }}</h3>
                     <p class="mt-2 text-sm leading-6 text-slate-500">
                         {{ $normalizedSearch !== '' || $status !== 'all' ? 'Coba kata kunci atau filter lain.' : 'Tambahkan layanan pertama agar daftar harga laundry siap dikelola.' }}
@@ -65,7 +65,7 @@
 
                         <div class="mt-6 rounded-2xl bg-slate-50 p-4">
                             <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Harga per {{ $service->unit }}</p>
-                            <p class="mt-1 break-words text-2xl font-bold tracking-tight text-wash-blue">Rp {{ number_format((float) $service->price, 2, ',', '.') }}</p>
+                            <p class="mt-1 break-words text-2xl font-bold tracking-tight text-wash-ink">Rp {{ number_format((float) $service->price, 2, ',', '.') }}</p>
                         </div>
 
                         <dl class="mt-4 grid grid-cols-2 gap-3 text-sm">

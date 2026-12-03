@@ -13,8 +13,8 @@
             <p class="mt-1 text-sm text-slate-500">Pilih sumber data untuk hasil di bawah.</p>
         </div>
         <div class="inline-flex w-full rounded-xl border border-slate-200 bg-white p-1 sm:w-auto" role="group" aria-label="Mode prediksi">
-            <button type="button" wire:click="selectMode('operational')" aria-pressed="{{ $mode === 'operational' ? 'true' : 'false' }}" class="min-h-10 flex-1 rounded-lg px-4 text-sm font-semibold transition sm:flex-none {{ $mode === 'operational' ? 'bg-wash-blue text-white' : 'text-slate-600 hover:bg-slate-50' }}">Operasional</button>
-            <button type="button" wire:click="selectMode('demo')" aria-pressed="{{ $mode === 'demo' ? 'true' : 'false' }}" class="min-h-10 flex-1 rounded-lg px-4 text-sm font-semibold transition sm:flex-none {{ $mode === 'demo' ? 'bg-wash-blue text-white' : 'text-slate-600 hover:bg-slate-50' }}">Demo AI</button>
+            <button type="button" wire:click="selectMode('operational')" aria-pressed="{{ $mode === 'operational' ? 'true' : 'false' }}" class="min-h-10 flex-1 rounded-lg px-4 text-sm font-semibold transition sm:flex-none {{ $mode === 'operational' ? 'bg-wash-ink text-white' : 'text-slate-600 hover:bg-slate-50' }}">Operasional</button>
+            <button type="button" wire:click="selectMode('demo')" aria-pressed="{{ $mode === 'demo' ? 'true' : 'false' }}" class="min-h-10 flex-1 rounded-lg px-4 text-sm font-semibold transition sm:flex-none {{ $mode === 'demo' ? 'bg-wash-ink text-white' : 'text-slate-600 hover:bg-slate-50' }}">Demo AI</button>
         </div>
     </section>
 
@@ -37,7 +37,7 @@
                     @endif
                 @endif
             </div>
-            <div class="shrink-0 rounded-2xl bg-wash-blue px-4 py-3 text-white">
+            <div class="shrink-0 rounded-2xl bg-wash-ink px-4 py-3 text-white">
                 <p class="text-xs font-semibold uppercase tracking-wide text-blue-100">Total 7 hari</p>
                 <p class="mt-1 text-3xl font-bold tabular-nums">{{ number_format($forecast['forecastTotal'], 0, ',', '.') }} <span class="text-base font-semibold">order</span></p>
             </div>
@@ -85,7 +85,7 @@
                     Belum ada order non-batal yang dapat ditampilkan sebagai data historis.
                 </div>
             @endif
-            <div class="mt-5 overflow-x-auto rounded-2xl border border-slate-100 bg-slate-50/70 px-4 pt-4">
+            <div class="mt-5 overflow-x-auto rounded-2xl border border-slate-100 bg-slate-50/70 px-4 pt-4" tabindex="0" role="region" aria-label="Area gulir grafik prediksi">
                 <div role="img" aria-label="Grafik jumlah order aktual dan perkiraan tujuh hari" class="flex min-w-[48rem] items-end gap-2" style="height: 14rem">
                     @foreach ($forecast['historical'] as $point)
                         @php
@@ -124,7 +124,7 @@
                 @foreach ($forecast['forecast'] as $point)
                     <li class="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
                         <span class="text-sm font-medium text-slate-700">{{ \Carbon\CarbonImmutable::parse($point['date'], 'Asia/Jakarta')->locale('id')->translatedFormat('l, d F') }}</span>
-                        <span class="rounded-full bg-blue-50 px-3 py-1 text-sm font-bold tabular-nums text-wash-blue">{{ number_format($point['count'], 0, ',', '.') }} order</span>
+                        <span class="rounded-full bg-blue-50 px-3 py-1 text-sm font-bold tabular-nums text-wash-ink">{{ number_format($point['count'], 0, ',', '.') }} order</span>
                     </li>
                 @endforeach
             </ol>
@@ -144,14 +144,18 @@
                     <div class="flex justify-between gap-4"><dt class="text-slate-500">Sampel evaluasi kronologis</dt><dd class="font-semibold text-slate-800">{{ number_format($forecast['evaluationSamples'], 0, ',', '.') }}</dd></div>
                     <div class="flex justify-between gap-4"><dt class="text-slate-500">MAE model (holdout)</dt><dd class="font-semibold text-slate-800">{{ number_format($forecast['modelMae'], 2, ',', '.') }} order/hari</dd></div>
                     <div class="flex justify-between gap-4"><dt class="text-slate-500">MAE baseline 7 hari (holdout)</dt><dd class="font-semibold text-slate-800">{{ number_format($forecast['baselineMae'], 2, ',', '.') }} order/hari</dd></div>
-                    <p class="rounded-xl bg-blue-50 px-3 py-2.5 text-xs leading-5 text-blue-950">Evaluasi memakai pembagian waktu: data sebelum tanggal {{ $forecast['evaluationStartDate'] }} untuk pelatihan, lalu rentang sesudahnya untuk pengujian. MAE adalah rata-rata selisih absolut pada sampel tersebut, bukan jaminan akurasi mendatang.</p>
+                @endif
+            </dl>
+            <div class="mt-3 space-y-2">
+                @if ($forecast['mode'] === 'machine_learning')
+                    <p class="rounded-xl bg-blue-50 px-3 py-2.5 text-xs leading-5 text-blue-950">Data sebelum {{ $forecast['evaluationStartDate'] }} digunakan untuk pelatihan. Rentang setelahnya digunakan untuk pengujian. MAE adalah rata-rata selisih absolut pada sampel evaluasi.</p>
                     @if ($forecast['modelMae'] > $forecast['baselineMae'])
                         <p class="rounded-xl bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-950">Pada rentang evaluasi ini, MAE model lebih tinggi daripada baseline. Gunakan hasil sebagai referensi dan tinjau kembali setelah histori bertambah.</p>
                     @endif
                 @else
                     <p class="rounded-xl bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-950">MAE model tidak ditampilkan karena sampel untuk pelatihan dan evaluasi belum memenuhi batas minimum.</p>
                 @endif
-            </dl>
+            </div>
         </x-card>
 
         <x-card class="p-5 sm:p-6">

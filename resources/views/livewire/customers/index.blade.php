@@ -14,7 +14,7 @@
             <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
                 <div class="min-w-0 flex-1 space-y-2">
                     <label for="customer-search" class="block text-sm font-semibold text-slate-700">Cari pelanggan</label>
-                    <input id="customer-search" type="search" wire:model.live.debounce.300ms="search" placeholder="Nama atau nomor HP" class="min-h-12 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-wash-blue focus:ring-4 focus:ring-wash-blue/10">
+                    <input id="customer-search" type="search" wire:model.live.debounce.300ms="search" placeholder="Nama atau nomor HP" class="min-h-12 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-wash-blue focus:ring-4 focus:ring-wash-blue/10">
                 </div>
                 @if ($search !== '')
                     <x-button type="button" variant="outline" size="small" wire:click="resetSearch">Reset</x-button>
@@ -39,7 +39,7 @@
                                 <p class="mt-1 text-sm text-slate-600">{{ $customer->user?->phone ?? $customer->phone ?: 'Tanpa nomor HP' }}</p>
                                 <p class="mt-1 line-clamp-2 text-sm text-slate-500">{{ $customer->address ?: 'Alamat belum diisi' }}</p>
                             </div>
-                            <span class="shrink-0 rounded-full px-3 py-1 text-xs font-semibold {{ $customer->user_id ? 'bg-blue-50 text-wash-blue' : 'bg-slate-100 text-slate-600' }}">
+                            <span class="shrink-0 rounded-full px-3 py-1 text-xs font-semibold {{ $customer->user_id ? 'bg-blue-50 text-wash-ink' : 'bg-slate-100 text-slate-600' }}">
                                 {{ $customer->user_id ? 'Akun login' : 'Profil saja' }}
                             </span>
                         </div>

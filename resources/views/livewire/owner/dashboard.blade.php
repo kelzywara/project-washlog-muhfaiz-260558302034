@@ -29,13 +29,13 @@
                     <p class="text-lg font-bold text-wash-navy">Aktivitas order terbaru</p>
                     <p class="mt-1 text-sm text-slate-500">Lima order terakhir berdasarkan waktu diterima.</p>
                 </div>
-                <span class="w-fit rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-wash-blue">5 terbaru</span>
+                <span class="w-fit rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-wash-ink">5 terbaru</span>
             </div>
 
             @if ($dashboard['recentOrders']->isEmpty())
                 <div class="grid min-h-64 place-items-center px-6 py-10 text-center">
                     <div class="max-w-sm">
-                        <span class="mx-auto grid size-14 place-items-center rounded-2xl bg-blue-50 text-wash-blue" aria-hidden="true">
+                        <span class="mx-auto grid size-14 place-items-center rounded-2xl bg-blue-50 text-wash-ink" aria-hidden="true">
                             <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M7 3.75h10A2.25 2.25 0 0 1 19.25 6v12A2.25 2.25 0 0 1 17 20.25H7A2.25 2.25 0 0 1 4.75 18V6A2.25 2.25 0 0 1 7 3.75Z"/><path stroke-linecap="round" d="M8 7.75h8M8 11.75h8M8 15.75h4"/></svg>
                         </span>
                         <h2 class="mt-4 text-lg font-bold text-wash-navy">Belum ada order</h2>
@@ -69,7 +69,7 @@
                     <p class="text-lg font-bold text-wash-navy">Ringkasan status</p>
                     <p class="mt-1 text-sm text-slate-500">Jumlah order pada setiap tahap utama.</p>
                 </div>
-                <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-wash-blue">Terkini</span>
+                <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-wash-ink">Terkini</span>
             </div>
             <ul class="mt-6 space-y-4">
                 @foreach (['diterima', 'diproses', 'siap_diambil', 'selesai'] as $status)
@@ -93,21 +93,21 @@
                     <p class="font-semibold text-wash-navy">Kelola layanan</p>
                     <p class="mt-1 text-sm text-slate-500">Atur daftar layanan dan harga</p>
                 </div>
-                <span class="grid size-10 shrink-0 place-items-center rounded-full bg-blue-50 text-wash-blue" aria-hidden="true">&#8594;</span>
+                <span class="grid size-10 shrink-0 place-items-center rounded-full bg-blue-50 text-wash-ink" aria-hidden="true">&#8594;</span>
             </a>
             <a href="{{ route('owner.kasir.index') }}" wire:navigate class="flex min-h-28 items-center justify-between gap-4 rounded-3xl border border-blue-200 bg-white p-5 shadow-sm shadow-slate-900/5 transition hover:border-wash-blue/40 hover:shadow-md focus-visible:outline-wash-blue">
                 <div>
                     <p class="font-semibold text-wash-navy">Kelola kasir</p>
                     <p class="mt-1 text-sm text-slate-500">Atur akses petugas</p>
                 </div>
-                <span class="grid size-10 shrink-0 place-items-center rounded-full bg-blue-50 text-wash-blue" aria-hidden="true">&#8594;</span>
+                <span class="grid size-10 shrink-0 place-items-center rounded-full bg-blue-50 text-wash-ink" aria-hidden="true">&#8594;</span>
             </a>
             <a href="{{ route('owner.reports.index') }}" wire:navigate class="flex min-h-28 items-center justify-between gap-4 rounded-3xl border border-blue-200 bg-white p-5 shadow-sm shadow-slate-900/5 transition hover:border-wash-blue/40 hover:shadow-md focus-visible:outline-wash-blue">
                 <div>
                     <p class="font-semibold text-wash-navy">Lihat laporan</p>
                     <p class="mt-1 text-sm text-slate-500">Tinjau ringkasan order dan kas</p>
                 </div>
-                <span class="grid size-10 shrink-0 place-items-center rounded-full bg-blue-50 text-wash-blue" aria-hidden="true">&#8594;</span>
+                <span class="grid size-10 shrink-0 place-items-center rounded-full bg-blue-50 text-wash-ink" aria-hidden="true">&#8594;</span>
             </a>
             <a href="{{ route('owner.forecasts.index') }}" wire:navigate class="flex min-h-28 items-center justify-between gap-4 rounded-3xl border border-amber-200 bg-white p-5 shadow-sm shadow-slate-900/5 transition hover:border-wash-gold/60 hover:shadow-md focus-visible:outline-wash-blue">
                 <div>
@@ -116,6 +116,9 @@
                 </div>
                 <span class="grid size-10 shrink-0 place-items-center rounded-full bg-amber-50 text-wash-navy" aria-hidden="true">&#8594;</span>
             </a>
+        </div>
+        <div class="mt-4">
+            <x-button :href="route('owner.expenses.index')" variant="secondary" size="small">Catat pengeluaran</x-button>
         </div>
     </section>
 </div>

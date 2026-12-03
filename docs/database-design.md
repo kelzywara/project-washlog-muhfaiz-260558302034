@@ -1,12 +1,12 @@
 # Rancangan Database Washlog
 
-Dokumen ini menjelaskan rancangan awal sembilan tabel inti pada [schema.sql](schema.sql). SQL ditujukan untuk MySQL 8.0+ dengan InnoDB dan `utf8mb4`. Ini adalah bahan tinjauan, bukan migration, dan belum diterapkan ke database.
+Dokumen ini menjelaskan tabel inti Washlog. Migration di `database/migrations` menentukan skema aplikasi. [schema.sql](schema.sql) adalah rancangan historis.
 
 ## Tabel dan fungsi
 
 | Tabel | Fungsi |
 | --- | --- |
-| `users` | Akun untuk owner, kasir, dan pelanggan. Nomor HP menjadi identitas login yang unik; `role` membatasi jenis akun. `deleted_at` mendukung soft delete. |
+| `users` | Akun owner, kasir, dan pelanggan masuk dengan email unik. Nomor HP opsional dan unik bila diisi. Akun kasir dapat dinonaktifkan menggunakan soft delete. |
 | `customers` | Profil pelanggan yang dipakai pada pesanan. `user_id` opsional menghubungkan profil ke akun pelanggan; profil tanpa akun dapat dipakai untuk pelanggan yang dicatat kasir. |
 | `services` | Daftar layanan dan tarif saat ini, dengan satuan kg, item, atau paket serta penanda aktif. |
 | `orders` | Ringkasan pesanan: pelanggan, pembuat pesanan, status terkini, tanggal, subtotal, diskon, dan total. Nomor pesanan unik. Mendukung soft delete. |
@@ -26,7 +26,7 @@ Dokumen ini menjelaskan rancangan awal sembilan tabel inti pada [schema.sql](sch
 
 ## Alasan struktur
 
-- `users.phone` diberi unique constraint sebagai identitas login yang konsisten. Email bersifat opsional dan unik bila diisi.
+- Email adalah identitas login. Perubahan profil dan registrasi pelanggan memvalidasi email unik.
 - Role disimpan di kolom `ENUM` agar nilai yang tersimpan terbatas pada `owner`, `kasir`, dan `pelanggan`. Pendaftaran publik tetap harus menetapkan role pelanggan pada lapisan aplikasi.
 - Nilai uang memakai `DECIMAL(12,2)` agar perhitungan rupiah tidak memakai floating point. Kuantitas memakai `DECIMAL(10,3)` untuk berat dalam kg hingga gram; `unit` menyatakan interpretasi kuantitas.
 - Item menyimpan snapshot harga dan nama layanan. `orders.subtotal`, `discount_amount`, dan `total_amount` menyimpan ringkasan transaksi; aplikasi harus menghitung dan menjaga konsistensinya dari item.
@@ -34,8 +34,8 @@ Dokumen ini menjelaskan rancangan awal sembilan tabel inti pada [schema.sql](sch
 - `deleted_at` hanya ditambahkan pada akun, pesanan, dan pembayaran yang membutuhkan soft delete sesuai lingkup fondasi. Untuk layanan, gunakan `is_active` agar layanan lama tidak dipilih untuk order baru.
 - Tabel Laravel untuk cache, job, session, dan reset password tidak termasuk sembilan tabel bisnis ini. Migration bawaan proyek tetap dipertahankan.
 
-## Catatan sebelum implementasi
+## Perubahan setelah rancangan awal
 
-1. Konfirmasi apakah daftar status, metode pembayaran, dan satuan layanan sudah sesuai aturan operasional laundry.
-2. Untuk membuat migration, enum SQL perlu diterjemahkan dengan cermat ke API schema Laravel yang terpasang.
-3. Proyek saat ini memakai MySQL menurut konfigurasi `.env`; database yang ada tidak diubah saat dokumen ini dibuat.
+- Pengiriman pesanan dan pembayaran menyimpan UUID dan hash muatan. Kunci unik mengikuti kasir untuk pesanan dan mengikuti pesanan untuk pembayaran. Baris lama dapat tetap bernilai null.
+- Tautan riwayat pelanggan menyimpan akun tujuan, owner yang memverifikasi, dan waktu. Pesanan tetap merujuk profil aslinya.
+- Koreksi pengeluaran menyimpan nilai sebelumnya, alasan, waktu, dan identitas owner pencatat.

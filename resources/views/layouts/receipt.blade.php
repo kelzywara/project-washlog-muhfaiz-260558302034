@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#101C2E">
     <title>{{ $title ?? 'Nota Order | Washlog' }}</title>
+    @fonts('outfit')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>

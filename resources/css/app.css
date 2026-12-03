@@ -7,6 +7,7 @@
     --font-sans: 'Outfit', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     --font-display: 'Outfit', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
     --color-wash-blue: #48a2fa;
+    --color-wash-ink: #1753ae;
     --color-wash-deep: #101c2e;
     --color-wash-navy: #101c2e;
     --color-wash-gold: #ffcf32;
@@ -51,8 +52,12 @@
     }
 
     :focus-visible {
-        outline: 3px solid #ffcf32;
+        outline: 3px solid var(--color-wash-ink);
         outline-offset: 3px;
+    }
+
+    .wash-dark :focus-visible {
+        outline-color: var(--color-wash-gold);
     }
 
     h1,
@@ -81,8 +86,9 @@
         }
     }
 
-    main > .hero-wash-art {
-        background: #48a2fa;
+    .hero-wash-art {
+        background: var(--color-wash-ink);
+        overflow: clip;
     }
 
     .hero-grid {
@@ -250,13 +256,13 @@
 }
 
 @keyframes landing-visual-in {
-    from { opacity: 0; transform: translateX(16px); }
-    to { opacity: 1; transform: translateX(0); }
+    from { transform: translateX(10px); }
+    to { transform: translateX(0); }
 }
 
 @keyframes hero-image-settle {
-    from { opacity: 0.84; transform: scale(1.08); }
-    to { opacity: 1; transform: scale(1.12); }
+    from { transform: scale(1.08); }
+    to { transform: scale(1.12); }
 }
 
 @keyframes chat-message-in {
@@ -306,6 +312,7 @@
 
     .hero-washer-image {
         animation: none;
+        transform: none;
     }
 
     .landing-page .landing-hero-title,

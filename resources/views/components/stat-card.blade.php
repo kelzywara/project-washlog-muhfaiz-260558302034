@@ -10,7 +10,7 @@
             @endif
         </div>
         @if ($icon)
-            <span class="grid size-11 shrink-0 place-items-center rounded-2xl bg-blue-50 text-wash-blue" aria-hidden="true">
+            <span class="grid size-11 shrink-0 place-items-center rounded-2xl bg-blue-50 text-wash-ink" aria-hidden="true">
                 {{ $icon }}
             </span>
         @endif

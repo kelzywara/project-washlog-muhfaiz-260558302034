@@ -9,7 +9,6 @@ use App\Services\OrderPaymentManager;
 use App\Services\OrderPricing;
 use App\Services\OrderStatusManager;
 use Illuminate\Contracts\View\View;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -17,7 +16,6 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
-use Throwable;
 
 #[Layout('layouts::dashboard', [
     'pageTitle' => 'Detail Pesanan',
@@ -115,14 +113,6 @@ class OrderShow extends Component
             return;
         }
 
-        $submissionCacheKey = 'washlog:payment-attempt:'.$this->paymentSubmissionKey;
-
-        if (! Cache::add($submissionCacheKey, true, now()->addDay())) {
-            $this->dispatch('washlog-alert', type: 'warning', message: 'Permintaan pembayaran ini sudah diproses.');
-
-            return;
-        }
-
         try {
             $payments->record(
                 $cashier,
@@ -131,16 +121,12 @@ class OrderShow extends Component
                 $validated['paymentMethod'],
                 $validated['paymentReference'] === '' ? null : $validated['paymentReference'],
                 $validated['paymentNotes'] === '' ? null : $validated['paymentNotes'],
+                $this->paymentSubmissionKey,
             );
         } catch (ValidationException $exception) {
-            Cache::forget($submissionCacheKey);
             $this->showPaymentErrors($exception);
 
             return;
-        } catch (Throwable $exception) {
-            Cache::forget($submissionCacheKey);
-
-            throw $exception;
         }
 
         $this->paymentAmount = '';

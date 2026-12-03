@@ -3,17 +3,19 @@
 use App\Livewire\Cashier\OrderQueue;
 use App\Livewire\Cashier\OrderReceipt;
 use App\Livewire\Cashier\OrderShow;
+use App\Livewire\Owner\Reports\Index as OwnerReportIndex;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Service;
 use App\Models\User;
 use App\Services\OrderPaymentManager;
-use Illuminate\Support\Facades\Cache;
+use App\Services\OrderPricing;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -240,21 +242,22 @@ it('loads queue payment data with a single query for the visible orders', functi
     Livewire::test(OrderQueue::class);
 
     $paymentQueries = collect(DB::getQueryLog())
-        ->filter(fn (array $query): bool => str_contains(strtolower($query['query']), 'from "payments"'));
+        ->filter(fn (array $query): bool => str_contains(str_replace(['"', '`'], '', strtolower($query['query'])), 'from payments'));
     DB::disableQueryLog();
     DB::flushQueryLog();
 
     expect($paymentQueries)->toHaveCount(1);
 });
 
-it('rejects a replayed payment attempt and locks its order and submission identifiers', function () {
+it('reuses a persisted payment on replay and locks its order and submission identifiers', function () {
     $cashier = User::factory()->create(['role' => 'kasir']);
     $order = cashierPaymentOrder($cashier);
     $otherOrder = cashierPaymentOrder($cashier);
     $this->actingAs($cashier);
     $component = Livewire::test(OrderShow::class, ['order' => $order]);
-    $attemptKey = 'washlog:payment-attempt:'.$component->get('paymentSubmissionKey');
-    Cache::add($attemptKey, true, now()->addDay());
+    $attemptKey = $component->get('paymentSubmissionKey');
+    $payments = app(OrderPaymentManager::class);
+    $original = $payments->record($cashier, $order->id, 2_500_000, 'tunai', null, null, $attemptKey);
 
     expect(fn () => $component->set('orderId', $otherOrder->id))
         ->toThrow(CannotUpdateLockedPropertyException::class);
@@ -263,11 +266,12 @@ it('rejects a replayed payment attempt and locks its order and submission identi
 
     $component->set('paymentAmount', '25000.00')
         ->call('recordPayment')
-        ->assertDispatched('washlog-alert', fn (string $event, array $parameters): bool => $parameters === [
-            'type' => 'warning',
-            'message' => 'Permintaan pembayaran ini sudah diproses.',
-        ]);
-    expect(Payment::query()->count())->toBe(0);
+        ->assertHasNoErrors()
+        ->assertDispatched('washlog-alert');
+
+    expect(Payment::query()->sole()->id)->toBe($original->id);
+    expect(fn () => $payments->record($cashier, $order->id, 2_600_000, 'tunai', null, null, $attemptKey))
+        ->toThrow(ValidationException::class);
 });
 
 it('rejects invalid payment methods and leaves the database unchanged', function () {
@@ -512,3 +516,92 @@ it('keeps the full-page named receipt route and the existing order detail route'
         ->and(Route::has('kasir.order.receipt'))->toBeTrue()
         ->and(Route::has('kasir.order.show'))->toBeTrue();
 });
+
+it('keeps the payment obligation consistent across cashier, customer, and owner views', function (
+    string $status,
+    string $total,
+    ?string $successfulPayment,
+    string $paymentLabel,
+    string $receiptLabel,
+    int $remainingCents,
+) {
+    $this->freezeTime();
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $customer = User::factory()->create(['role' => 'pelanggan']);
+    $owner = User::factory()->create(['role' => 'owner']);
+    $order = cashierPaymentOrder($cashier, $total, $status);
+    $order->update(['received_at' => now()]);
+    $order->customer->update(['user_id' => $customer->id]);
+    $pricing = app(OrderPricing::class);
+    $paidCents = $successfulPayment === null ? 0 : $pricing->amountCents($successfulPayment);
+    $remaining = $pricing->formatRupiah($pricing->formatCents($remainingCents));
+
+    if ($successfulPayment !== null) {
+        $order->payments()->create([
+            'received_by' => $cashier->id,
+            'amount' => $successfulPayment,
+            'method' => 'tunai',
+            'status' => 'berhasil',
+            'paid_at' => now(),
+        ]);
+    }
+
+    $this->actingAs($cashier);
+    $detail = $this->get(route('kasir.order.show', $order))
+        ->assertOk()
+        ->assertSeeText($paymentLabel)
+        ->assertSeeTextInOrder(['Sisa tagihan', $remaining]);
+    $receipt = $this->get(route('kasir.order.receipt', $order))
+        ->assertOk()
+        ->assertSeeText('Status pembayaran: '.$receiptLabel)
+        ->assertSeeTextInOrder(['Sisa tagihan', $remaining]);
+    $this->get(route('kasir.dashboard', ['status' => 'semua']))
+        ->assertOk()
+        ->assertSeeText($receiptLabel);
+
+    if ($status === 'dibatalkan') {
+        $detail->assertDontSee('Simpan Pembayaran');
+        $receipt->assertSeeText('Total order tercatat')->assertDontSeeText('Total tagihan');
+    }
+
+    if ($status === 'dibatalkan' && $successfulPayment !== null) {
+        $receipt->assertSeeText('Berhasil')->assertSeeText($pricing->formatRupiah($successfulPayment))
+            ->assertDontSeeText('Dikembalikan');
+    }
+
+    if ($total === '0.00') {
+        $detail->assertDontSee('Simpan Pembayaran')->assertDontSeeText('Tagihan sudah lunas.');
+        Livewire::test(OrderShow::class, ['order' => $order])
+            ->set('paymentAmount', '1.00')
+            ->call('recordPayment')
+            ->assertHasErrors('paymentAmount');
+    }
+
+    $this->actingAs($customer)->get(route('pelanggan.pesanan.show', $order))
+        ->assertOk()
+        ->assertSeeText('Pembayaran '.$paymentLabel);
+
+    $this->actingAs($owner);
+    Livewire::test(OwnerReportIndex::class)
+        ->assertSeeText('Sisa tagihan aktif')
+        ->assertViewHas('report', fn (array $report): bool => $report['outstandingCents'] === $remainingCents
+            && $report['cashReceivedCents'] === $paidCents
+            && $report['orderValueCents'] === $pricing->amountCents($total));
+
+    expect($order->payments()->count())->toBe($successfulPayment === null ? 0 : 1);
+    if ($successfulPayment !== null) {
+        $this->assertDatabaseHas('payments', [
+            'order_id' => $order->id,
+            'amount' => $successfulPayment,
+            'status' => 'berhasil',
+            'deleted_at' => null,
+        ]);
+    }
+})->with([
+    'unpaid' => ['diterima', '100000.00', null, 'Belum dibayar', 'Belum Bayar', 10_000_000],
+    'partly paid' => ['diterima', '100000.00', '40000.00', 'Dibayar sebagian', 'Bayar Sebagian', 6_000_000],
+    'fully paid' => ['selesai', '100000.00', '100000.00', 'Lunas', 'Lunas', 0],
+    'cancelled without payment' => ['dibatalkan', '100000.00', null, 'Tidak ditagih', 'Tidak ditagih', 0],
+    'cancelled with historical payment' => ['dibatalkan', '100000.00', '40000.00', 'Tidak ditagih', 'Tidak ditagih', 0],
+    'zero total' => ['diterima', '0.00', null, 'Tanpa tagihan', 'Tanpa tagihan', 0],
+]);

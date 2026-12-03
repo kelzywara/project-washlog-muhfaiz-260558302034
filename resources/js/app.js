@@ -7,6 +7,7 @@ const sessionChangeChannel = typeof BroadcastChannel === 'function'
     : null;
 let pageSessionIsStale = false;
 let sessionExpiryBanner = null;
+const sessionExpiryMessage = 'Sesi halaman ini sudah tidak berlaku. Muat ulang halaman dan masuk kembali jika diminta. Data yang belum disimpan mungkin perlu diisi kembali.';
 
 const showSessionExpiryBanner = () => {
     if (sessionExpiryBanner?.isConnected) {
@@ -19,7 +20,7 @@ const showSessionExpiryBanner = () => {
 
     const message = document.createElement('p');
     message.className = 'text-sm leading-6';
-    message.textContent = 'Sesi halaman ini sudah tidak berlaku. Muat ulang untuk melanjutkan dengan akun yang sedang aktif. Data yang belum disimpan mungkin perlu diisi kembali.';
+    message.textContent = sessionExpiryMessage;
 
     const actions = document.createElement('div');
     actions.className = 'flex shrink-0 items-center gap-2';
@@ -45,8 +46,6 @@ const showSessionExpiryBanner = () => {
 const markPageSessionStale = () => {
     pageSessionIsStale = true;
 
-    const message = 'Sesi halaman ini sudah tidak berlaku. Muat ulang untuk melanjutkan dengan akun yang sedang aktif. Data yang belum disimpan mungkin perlu diisi kembali.';
-
     if (typeof window.WashlogAlerts?.confirm !== 'function') {
         showSessionExpiryBanner();
 
@@ -55,7 +54,7 @@ const markPageSessionStale = () => {
 
     window.WashlogAlerts.confirm({
         title: 'Sesi halaman sudah tidak berlaku',
-        text: message,
+        text: sessionExpiryMessage,
         confirmButtonText: 'Muat Ulang',
         cancelButtonText: 'Batal',
     }).then((shouldReload) => {
@@ -81,7 +80,25 @@ if (sessionChangeChannel) {
     });
 }
 
+const submittedComponents = new WeakSet();
+
+document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (form instanceof HTMLFormElement && form.hasAttribute('wire:submit')) {
+        const component = form.closest('[wire\\:id]');
+        if (component) submittedComponents.add(component);
+    }
+});
+
 document.addEventListener('livewire:init', () => {
+    window.Livewire?.hook('morphed', ({ el }) => {
+        if (!submittedComponents.delete(el)) return;
+
+        const invalidInput = Array.from(el.querySelectorAll('[aria-invalid="true"]'))
+            .find((input) => input.getClientRects().length && !input.disabled);
+        invalidInput?.focus();
+    });
+
     if (typeof window.Livewire?.interceptRequest !== 'function') {
         return;
     }
@@ -95,7 +112,8 @@ document.addEventListener('livewire:init', () => {
         }
 
         onError(({ response, preventDefault }) => {
-            if (response.status !== 419) {
+            if (response.status !== 419
+                && (response.status !== 401 || !document.body.hasAttribute('data-session-protected'))) {
                 return;
             }
 
@@ -104,157 +122,3 @@ document.addEventListener('livewire:init', () => {
         });
     });
 });
-
-document.querySelectorAll('[data-hero-image]').forEach((image) => {
-    image.addEventListener('error', () => {
-        image.hidden = true;
-
-        const fallback = image.parentElement?.querySelector('[data-hero-fallback]');
-
-        fallback?.classList.remove('hidden');
-    }, { once: true });
-});
-
-const landingRevealTargets = document.querySelectorAll('.landing-page [data-scroll-reveal]');
-const supportsLandingReveal = 'IntersectionObserver' in window
-    && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-if (supportsLandingReveal && landingRevealTargets.length > 0) {
-    const landingRevealObserver = new IntersectionObserver((entries, observer) => {
-        entries.forEach((entry) => {
-            if (!entry.isIntersecting) {
-                return;
-            }
-
-            entry.target.classList.add('is-revealed');
-            observer.unobserve(entry.target);
-        });
-    }, { threshold: 0.12 });
-
-    landingRevealTargets.forEach((target) => {
-        target.dataset.revealReady = 'true';
-        landingRevealObserver.observe(target);
-    });
-}
-
-let landingMotionCleanup = null;
-let landingMotionGeneration = 0;
-
-const stopLandingMotion = () => {
-    landingMotionGeneration += 1;
-    landingMotionCleanup?.();
-    landingMotionCleanup = null;
-    delete document.documentElement.dataset.landingMotionState;
-};
-
-const startLandingMotion = async () => {
-    const root = document.documentElement;
-    const generation = ++landingMotionGeneration;
-
-    if (!document.body.classList.contains('landing-page') || root.dataset.landingMotionState) {
-        return;
-    }
-
-    root.dataset.landingMotionState = `loading-${generation}`;
-
-    try {
-        const { initializeLandingMotion } = await import('./landing-motion.js');
-
-        if (generation !== landingMotionGeneration || !document.body.classList.contains('landing-page')) {
-            if (root.dataset.landingMotionState === `loading-${generation}`) {
-                delete root.dataset.landingMotionState;
-            }
-
-            return;
-        }
-
-        landingMotionCleanup = initializeLandingMotion();
-        root.dataset.landingMotionState = 'ready';
-    } catch (error) {
-        if (root.dataset.landingMotionState === `loading-${generation}`) {
-            delete root.dataset.landingMotionState;
-        }
-        console.error('Animasi tambahan landing Washlog tidak tersedia; konten tetap ditampilkan.', error);
-    }
-};
-
-if (document.body.classList.contains('landing-page') && !document.documentElement.dataset.landingMotionLifecycleBound) {
-    document.documentElement.dataset.landingMotionLifecycleBound = 'true';
-    document.addEventListener('livewire:navigate', stopLandingMotion);
-    document.addEventListener('livewire:navigated', startLandingMotion);
-    window.addEventListener('pagehide', stopLandingMotion);
-    window.addEventListener('pageshow', (event) => {
-        if (event.persisted) {
-            startLandingMotion();
-        }
-    });
-}
-
-startLandingMotion();
-
-const setMenuExpanded = (menuButton, isExpanded) => {
-    const menuPanelId = menuButton.getAttribute('aria-controls');
-    const menuPanel = menuPanelId ? document.getElementById(menuPanelId) : null;
-
-    if (!menuPanel) {
-        return;
-    }
-
-    menuButton.setAttribute('aria-expanded', String(isExpanded));
-    menuButton.setAttribute('aria-label', isExpanded ? 'Tutup menu navigasi' : 'Buka menu navigasi');
-    menuPanel.hidden = !isExpanded;
-};
-
-document.addEventListener('click', (event) => {
-    if (!(event.target instanceof Element)) {
-        return;
-    }
-
-    const menuButton = event.target.closest('[data-menu-toggle]');
-
-    if (menuButton) {
-        const isExpanded = menuButton.getAttribute('aria-expanded') === 'true';
-
-        setMenuExpanded(menuButton, !isExpanded);
-
-        return;
-    }
-
-    const menuLink = event.target.closest('[data-menu-panel] a');
-
-    if (!menuLink) {
-        return;
-    }
-
-    const menuPanel = menuLink.closest('[data-menu-panel]');
-    const linkedMenuButton = Array.from(document.querySelectorAll('[data-menu-toggle]'))
-        .find((button) => button.getAttribute('aria-controls') === menuPanel?.id);
-
-    if (linkedMenuButton) {
-        setMenuExpanded(linkedMenuButton, false);
-    }
-});
-
-document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') {
-        return;
-    }
-
-    const expandedMenuButton = document.querySelector('[data-menu-toggle][aria-expanded="true"]');
-
-    if (expandedMenuButton) {
-        setMenuExpanded(expandedMenuButton, false);
-        expandedMenuButton.focus();
-    }
-});
-
-window.addEventListener('resize', () => {
-    if (!window.matchMedia('(min-width: 768px)').matches) {
-        return;
-    }
-
-    document.querySelectorAll('[data-menu-toggle][aria-expanded="true"]').forEach((menuButton) => {
-        setMenuExpanded(menuButton, false);
-    });
-});
-

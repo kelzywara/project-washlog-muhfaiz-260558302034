@@ -23,6 +23,7 @@ use App\Livewire\Owner\Cashiers\Edit as EditCashier;
 use App\Livewire\Owner\Cashiers\Index as IndexCashiers;
 use App\Livewire\Owner\Cashiers\ResetPassword as ResetCashierPassword;
 use App\Livewire\Owner\Dashboard as OwnerDashboard;
+use App\Livewire\Owner\Expenses\Index as OwnerExpenses;
 use App\Livewire\Owner\Forecasts\Index as OwnerForecasts;
 use App\Livewire\Owner\Reports\Index as OwnerReports;
 use App\Livewire\Owner\Services\Create as CreateService;
@@ -52,6 +53,7 @@ Route::middleware([PreventPrivatePageCaching::class, 'auth', 'role:owner'])->pre
     Route::livewire('/kasir/{cashier}/edit', EditCashier::class)->name('kasir.edit');
     Route::livewire('/kasir/{cashier}/password', ResetCashierPassword::class)->name('kasir.password.edit');
     Route::livewire('/laporan', OwnerReports::class)->name('reports.index');
+    Route::livewire('/pengeluaran', OwnerExpenses::class)->name('expenses.index');
     Route::livewire('/prediksi', OwnerForecasts::class)->name('forecasts.index');
 
     Route::livewire('/pelanggan', IndexCustomers::class)->name('pelanggan.index');

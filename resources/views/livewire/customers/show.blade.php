@@ -8,6 +8,32 @@
             <div class="sm:col-span-2"><dt class="text-sm text-slate-500">Catatan</dt><dd class="mt-1 whitespace-pre-line text-slate-800">{{ $customer->notes ?: 'Belum ada catatan' }}</dd></div>
         </dl>
 
+        @if (auth()->user()->role === 'owner' && ! $customer->user_id)
+            <section class="mt-7 border-t border-slate-100 pt-5" aria-labelledby="history-link-heading">
+                <h2 id="history-link-heading" class="text-lg font-semibold text-wash-navy">Tautkan riwayat ke akun pelanggan</h2>
+                @if ($customer->history_user_id)
+                    <p class="mt-2 text-sm text-slate-600" role="status">Riwayat sudah ditautkan. Verifikasi owner tercatat.</p>
+                @elseif ($customer->orders->isNotEmpty())
+                    <p class="mt-2 text-sm text-slate-600">Periksa kecocokan nota dan identitas secara langsung. Konfirmasi bahwa pelanggan dapat masuk ke akun tujuan sebelum memberikan akses riwayat.</p>
+                    <form wire:submit="linkHistory" wire:confirm="Berikan akun ini akses ke riwayat pesanan pelanggan?" class="mt-4 grid gap-4 sm:grid-cols-2">
+                        <x-form-input name="historyEmail" label="Email akun tujuan" type="email" wire:model="historyEmail" required />
+                        <x-form-input name="historyOrderNumber" label="Nomor pada nota" wire:model="historyOrderNumber" required />
+                        <x-form-input name="ownerPassword" label="Kata sandi owner" type="password" autocomplete="current-password" wire:model="ownerPassword" required />
+                        <div>
+                            <label class="flex items-start gap-2 text-sm text-slate-700" for="identityVerified">
+                                <input type="checkbox" id="identityVerified" wire:model="identityVerified" required aria-invalid="{{ $errors->has('identityVerified') ? 'true' : 'false' }}" @error('identityVerified') aria-describedby="identity-verified-error" @enderror>
+                                <span>Saya sudah memeriksa identitas, nota, dan akun tujuan.</span>
+                            </label>
+                            @error('identityVerified')<p id="identity-verified-error" class="mt-2 text-sm text-rose-700" role="alert">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="sm:col-span-2"><x-button type="submit" wire:loading.attr="disabled" wire:target="linkHistory">Tautkan riwayat</x-button></div>
+                    </form>
+                @else
+                    <p class="mt-2 text-sm text-slate-600">Profil ini belum memiliki nota untuk diverifikasi.</p>
+                @endif
+            </section>
+        @endif
+
         <section class="mt-7 border-t border-slate-100 pt-5" aria-labelledby="order-history-heading">
             <div class="mb-4 flex flex-wrap items-end justify-between gap-2">
                 <div><h2 id="order-history-heading" class="text-lg font-semibold text-wash-navy">Riwayat Pesanan</h2><p class="mt-1 text-sm text-slate-500">Menampilkan hingga 10 order terbaru beserta detail item.</p></div>
@@ -27,7 +53,7 @@
                                     <p class="mt-1 text-sm text-slate-600">{{ app(\App\Services\OrderDateFormatter::class)->formatReceivedAt($order->received_at) }}</p>
                                 </div>
                                 <div class="flex flex-wrap items-center gap-2">
-                                    <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-wash-blue">{{ ucfirst(str_replace('_', ' ', $order->status)) }}</span>
+                                    <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-wash-ink">{{ ucfirst(str_replace('_', ' ', $order->status)) }}</span>
                                     @if ($order->trashed())<span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">Diarsipkan</span>@endif
                                 </div>
                             </div>

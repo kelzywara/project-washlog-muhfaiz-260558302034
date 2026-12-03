@@ -34,7 +34,7 @@ class Index extends Component
 
         $notifications = OrderStatusHistory::query()
             ->whereNotNull('from_status')
-            ->whereHas('order.customer', fn (Builder $query) => $query->where('user_id', $user->getKey()))
+            ->whereHas('order.customer', fn (Builder $query) => $query->visibleTo($user->getKey()))
             ->with(['order:id,order_number,customer_id'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')

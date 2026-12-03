@@ -8,10 +8,14 @@
     <meta name="site-kind" content="software">
     <meta name="description" content="Washlog membantu bisnis laundry mencatat pesanan, memantau status cucian, dan mengelola operasional dalam satu platform yang sederhana.">
     <title>Washlog — Operasional laundry lebih teratur</title>
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @if (is_file(public_path('images/washlog-laundry-hero.webp')))
+        <link rel="preload" as="image" href="{{ asset('images/washlog-laundry-hero.webp') }}" fetchpriority="high">
+    @endif
+    @fonts
+    @vite(['resources/css/app.css', 'resources/js/landing.js'])
 </head>
 <body class="landing-page min-w-80 bg-white font-sans text-slate-900 antialiased">
-    <header class="sticky top-0 z-50 border-b border-white/10 bg-wash-blue/95 text-white shadow-sm shadow-wash-navy/10 backdrop-blur-xl">
+    <header class="sticky top-0 z-50 border-b border-white/10 bg-wash-ink text-white shadow-sm shadow-wash-navy/10 backdrop-blur-xl">
         <nav class="mx-auto flex min-h-[4.5rem] max-w-7xl items-center justify-between gap-5 px-4 sm:px-6 lg:min-h-[5rem] lg:px-10" aria-label="Navigasi utama">
             <a href="{{ url('/') }}" class="shrink-0 text-xl font-extrabold tracking-tight text-white sm:text-2xl" aria-label="Washlog, beranda">WASHLOG<span class="text-wash-gold">.</span></a>
 
@@ -43,7 +47,7 @@
     <main>
         <section class="hero-wash-art relative isolate text-white" aria-labelledby="hero-title">
             <div class="hero-grid pointer-events-none absolute inset-0 -z-10 opacity-70" aria-hidden="true"></div>
-            <div class="mx-auto grid max-w-7xl items-center gap-5 px-5 py-9 sm:gap-8 sm:px-8 sm:py-12 lg:min-h-[calc(100svh-5rem)] lg:grid-cols-[1.22fr_1fr] lg:gap-8 lg:px-10 lg:py-10">
+            <div class="mx-auto grid max-w-7xl grid-cols-1 items-center gap-5 px-5 py-9 sm:gap-8 sm:px-8 sm:py-12 lg:min-h-[calc(100svh-5rem)] lg:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] lg:gap-8 lg:px-10 lg:py-10">
                 <div class="min-w-0 max-w-2xl">
                     <span class="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/10 px-4 py-2 text-[11px] font-bold uppercase tracking-[0.16em] text-white sm:text-xs">
                         <span class="size-2 rounded-full bg-wash-gold" aria-hidden="true"></span>
@@ -64,16 +68,16 @@
                 <div class="hero-reveal landing-hero-visual hero-visual relative mx-auto flex min-h-[17rem] w-full items-center justify-center sm:min-h-[22rem] lg:min-h-[min(76vh,42rem)]" data-enter>
                     <div class="flex w-full items-center justify-center">
                         @if (is_file(public_path('images/washlog-laundry-hero.webp')))
-                            <img data-hero-image src="{{ asset('images/washlog-laundry-hero.webp') }}" alt="Ilustrasi mesin cuci Washlog" class="hero-washer-image w-[calc(100%+30px)] max-w-[calc(34rem+30px)] object-contain" fetchpriority="high">
+                            <img data-hero-image src="{{ asset('images/washlog-laundry-hero.webp') }}" alt="Ilustrasi mesin cuci Washlog" class="hero-washer-image w-full max-w-[34rem] object-contain" width="1254" height="1254" fetchpriority="high">
                             <div data-hero-fallback class="hidden max-w-sm text-center text-wash-navy" role="img" aria-label="Tahapan pesanan laundry: diterima, diproses, dan siap diambil">
-                                <p class="text-4xl font-extrabold leading-[0.98] tracking-tight sm:text-5xl">Diterima.<br>Diproses.<br><span class="text-wash-blue">Siap diambil.</span></p>
+                                <p class="text-4xl font-extrabold leading-[0.98] tracking-tight sm:text-5xl">Diterima.<br>Diproses.<br><span class="text-wash-ink">Siap diambil.</span></p>
                                 <p class="mt-3 text-sm leading-6 text-wash-navy/70">Status pesanan tercatat dalam satu alur.</p>
                             </div>
                         @else
                             <div class="flex max-w-sm flex-col justify-between p-6 text-wash-navy sm:p-9" role="img" aria-label="Tahapan pesanan laundry: diterima, diproses, dan siap diambil">
                                 <span class="inline-flex w-fit rounded-full bg-white px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-wash-navy/65">Alur kerja laundry</span>
                                 <div class="max-w-sm">
-                                    <p class="text-4xl font-extrabold leading-[0.98] tracking-tight sm:text-5xl">Diterima.<br>Diproses.<br><span class="text-wash-blue">Siap diambil.</span></p>
+                                    <p class="text-4xl font-extrabold leading-[0.98] tracking-tight sm:text-5xl">Diterima.<br>Diproses.<br><span class="text-wash-ink">Siap diambil.</span></p>
                                     <p class="mt-3 text-sm leading-6 text-wash-navy/70">Status pesanan tercatat dalam satu alur.</p>
                                 </div>
                             </div>
@@ -87,11 +91,11 @@
             <div class="mx-auto grid max-w-7xl divide-y divide-wash-navy/15 px-5 py-5 sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:px-8 lg:px-10">
                 <div class="flex items-center gap-4 py-5 sm:justify-center sm:py-3 lg:gap-5">
                     <span class="text-5xl font-extrabold leading-none tracking-tight text-wash-navy sm:text-6xl">4</span>
-                    <span><span class="block text-sm font-bold text-wash-navy">Tahap status utama</span><span class="mt-1 block text-xs text-slate-500">Pembatalan ditangani terpisah</span></span>
+                    <span><span class="block text-sm font-bold text-wash-navy">Tahap status utama</span><span class="mt-1 block text-xs text-wash-navy/80">Pembatalan ditangani terpisah</span></span>
                 </div>
                 <div class="flex items-center gap-4 py-5 sm:justify-center sm:py-3 lg:gap-5">
                     <span class="text-5xl font-extrabold leading-none tracking-tight text-wash-navy sm:text-6xl">3</span>
-                    <span><span class="block text-sm font-bold text-wash-navy">Peran pengguna</span><span class="mt-1 block text-xs text-slate-500">Owner, kasir, pelanggan</span></span>
+                    <span><span class="block text-sm font-bold text-wash-navy">Peran pengguna</span><span class="mt-1 block text-xs text-wash-navy/80">Owner, kasir, pelanggan</span></span>
                 </div>
                 <div class="flex items-center gap-4 py-5 sm:justify-center sm:py-3 lg:gap-5">
                     <span class="text-5xl font-extrabold leading-none tracking-tight text-wash-navy sm:text-6xl">7</span>
@@ -104,10 +108,10 @@
             <div class="mx-auto max-w-7xl">
                 <x-section-heading id="features-title" class="landing-word-heading" eyebrow="Fitur Washlog" title="Satu alur untuk pekerjaan harian." description="Status cucian, transaksi, dan proyeksi operasional bisa ditinjau dari workspace yang sama." light />
                 <div class="mt-9 grid gap-4 lg:mt-11 lg:grid-cols-[1.15fr_0.85fr]" data-motion-group="features">
-                    <article class="landing-feature-card flex min-h-72 flex-col justify-between rounded-[1.75rem] bg-wash-blue p-6 sm:p-8 lg:min-h-80 lg:p-10" data-motion-item>
+                    <article class="landing-feature-card flex min-h-72 flex-col justify-between rounded-[1.75rem] bg-wash-ink p-6 sm:p-8 lg:min-h-80 lg:p-10" data-motion-item>
                         <div class="flex items-start justify-between gap-5">
                             <div>
-                                <p class="text-xs font-bold uppercase tracking-[0.16em] text-white/75">01 / Alur pesanan</p>
+                                <p class="text-xs font-bold uppercase tracking-[0.16em] text-white">01 / Alur pesanan</p>
                                 <h3 class="mt-5 max-w-md text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">Tahu cucian sedang di tahap mana.</h3>
                             </div>
                             <span class="hidden text-6xl font-extrabold leading-none tracking-tight text-wash-gold sm:block">01</span>
@@ -124,7 +128,7 @@
                     </article>
                     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
                         <article class="landing-feature-card rounded-[1.75rem] bg-white p-5 text-wash-navy sm:p-6" data-motion-item>
-                            <p class="text-xs font-bold uppercase tracking-[0.16em] text-wash-blue">02 / Transaksi</p>
+                            <p class="text-xs font-bold uppercase tracking-[0.16em] text-wash-ink">02 / Transaksi</p>
                             <h3 class="mt-4 text-xl font-extrabold tracking-tight sm:text-2xl">Pembayaran dan nota</h3>
                             <p class="mt-2 text-sm leading-6 text-slate-600">Catat pembayaran dan tinjau riwayat transaksi pesanan.</p>
                         </article>
@@ -143,15 +147,15 @@
                 <div class="mx-auto text-center">
                     <x-section-heading id="steps-title" class="landing-word-heading" eyebrow="Alur sederhana" title="Cara kerja Washlog" description="Tiga langkah yang menjaga proses laundry tetap mudah dipahami." />
                 </div>
-                <ol class="relative mt-9 grid gap-5 md:grid-cols-3 lg:mt-11 lg:gap-7" data-motion-group="steps">
+                <ol class="relative mt-9 grid grid-cols-1 gap-5 md:grid-cols-3 lg:mt-11 lg:gap-7" data-motion-group="steps">
                     @foreach ([['01', 'Antar Cucian', 'Pelanggan menyerahkan cucian dan petugas mencatat pesanan.'], ['02', 'Pantau Status', 'Status cucian diperbarui selama proses pengerjaan.'], ['03', 'Ambil Saat Selesai', 'Pelanggan mengambil cucian ketika pesanan selesai.']] as [$number, $title, $description])
                         <li class="landing-step-card relative rounded-3xl border border-slate-200 bg-wash-soft p-6 sm:p-8" data-motion-item>
-                            <span class="landing-step-number text-5xl font-extrabold leading-none tracking-tight text-wash-blue">{{ $number }}</span>
-                            <span class="mt-4 block text-[10px] font-bold tracking-[0.16em] text-wash-navy/60">LANGKAH</span>
+                            <span class="landing-step-number text-5xl font-extrabold leading-none tracking-tight text-wash-ink">{{ $number }}</span>
+                            <span class="mt-4 block text-xs font-bold tracking-[0.16em] text-wash-navy">LANGKAH</span>
                             <h3 class="mt-6 text-xl font-semibold tracking-tight text-wash-navy">{{ $title }}</h3>
                             <p class="mt-3 text-sm leading-6 text-slate-600">{{ $description }}</p>
                             @if (! $loop->last)
-                                <span class="absolute -right-4 top-1/2 z-10 hidden size-8 -translate-y-1/2 place-items-center rounded-full border border-slate-200 bg-white text-wash-blue md:grid" aria-hidden="true">→</span>
+                                <span class="absolute -right-4 top-1/2 z-10 hidden size-8 -translate-y-1/2 place-items-center rounded-full border border-slate-200 bg-white text-wash-ink md:grid" aria-hidden="true">→</span>
                             @endif
                         </li>
                     @endforeach

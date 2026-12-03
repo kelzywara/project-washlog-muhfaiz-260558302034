@@ -3,6 +3,9 @@
 namespace App\Livewire\Cashier\Forms;
 
 use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Service;
+use Closure;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Form;
@@ -30,7 +33,17 @@ class OrderForm extends Form
             'customerId' => ['required', 'integer', Rule::exists('customers', 'id')],
             'items' => ['required', 'array', 'min:1'],
             'items.*' => ['required', 'array:service_id,quantity'],
-            'items.*.service_id' => ['required', 'integer', Rule::exists('services', 'id')],
+            'items.*.service_id' => ['bail', 'required', 'integer', function (string $attribute, mixed $value, Closure $fail): void {
+                $id = (int) $value;
+                $exists = $id > 0
+                    ? Service::query()->whereKey($id)->exists()
+                    : $id < 0 && $this->orderId !== null && OrderItem::query()
+                        ->whereKey(abs($id))->where('order_id', $this->orderId)->whereNull('service_id')->exists();
+
+                if (! $exists) {
+                    $fail('Layanan yang dipilih tidak tersedia.');
+                }
+            }],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'regex:/\A\d{1,7}(?:\.\d{1,3})?\z/'],
             'notes' => ['nullable', 'string'],
         ];
@@ -56,7 +69,7 @@ class OrderForm extends Form
         $this->customerId = (string) $order->customer_id;
         $this->items = $order->items->mapWithKeys(fn ($item, int $index): array => [
             $index => [
-                'service_id' => $item->service_id === null ? '' : (string) $item->service_id,
+                'service_id' => (string) ($item->service_id ?? -$item->id),
                 'quantity' => (string) $item->quantity,
             ],
         ])->all();

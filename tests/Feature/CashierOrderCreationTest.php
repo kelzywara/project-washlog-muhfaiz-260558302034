@@ -12,6 +12,8 @@ use App\Models\User;
 use App\Services\OrderWorkflow;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -133,6 +135,45 @@ it('previews totals on the server and prevents duplicate submission', function (
     expect(Order::query()->count())->toBe(1)->and(OrderItem::query()->count())->toBe(1);
 });
 
+it('finds order customers by profile or account and keeps the selection while excluding linked history', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $account = User::factory()->create(['role' => 'pelanggan', 'name' => 'Akun Regresi', 'phone' => '081234567819']);
+    $customer = orderCustomer(['user_id' => $account->id, 'name' => 'Profil Regresi']);
+    orderCustomer(['name' => 'Pelanggan Lepas', 'phone' => '081234567820']);
+    $history = orderCustomer(['name' => 'Arsip Regresi', 'phone' => $account->phone]);
+    $history->forceFill(['history_user_id' => $account->id])->save();
+    $service = orderService();
+    $this->actingAs($cashier);
+
+    $component = Livewire::test(OrderCreate::class)
+        ->assertSee('Akun Regresi')
+        ->assertDontSee('Arsip Regresi')
+        ->set('customerSearch', '081234567820')
+        ->assertSee('Pelanggan Lepas')
+        ->assertDontSee('Akun Regresi')
+        ->set('customerSearch', 'Akun Regresi')
+        ->assertSee('Akun Regresi')
+        ->assertDontSee('Pelanggan Lepas')
+        ->set('customerSearch', 'Profil Regresi')
+        ->assertSee('Akun Regresi')
+        ->set('customerSearch', '081234567819')
+        ->assertSee('Akun Regresi')
+        ->assertDontSee('Arsip Regresi')
+        ->set('form.customerId', (string) $customer->id)
+        ->set('customerSearch', 'Pelanggan Lepas')
+        ->assertSee('Pelanggan Lepas')
+        ->assertSee('Akun Regresi')
+        ->assertSet('form.customerId', (string) $customer->id)
+        ->set('form.items.0.service_id', (string) $service->id)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $order = Order::query()->sole();
+    $component->assertRedirect(route('kasir.order.show', $order));
+    $this->assertDatabaseHas('orders', ['id' => $order->id, 'customer_id' => $customer->id, 'created_by' => $cashier->id]);
+    $this->assertDatabaseHas('customers', ['id' => $history->id, 'history_user_id' => $account->id]);
+});
+
 it('rejects invalid customers, inactive services, duplicate rows, and invalid quantities', function () {
     $this->actingAs(User::factory()->create(['role' => 'kasir']));
     $customer = orderCustomer();
@@ -232,9 +273,11 @@ it('denies guests and non-cashier roles access to order creation and edit', func
     $order = Order::query()->firstOrFail();
 
     $this->actingAs(User::factory()->create(['role' => 'pelanggan']));
+    $this->get(route('kasir.order.create'))->assertForbidden();
     Livewire::test(OrderCreate::class)->assertForbidden();
     Livewire::test(OrderEdit::class, ['order' => $order])->assertForbidden();
     $this->actingAs(User::factory()->create(['role' => 'owner']));
+    $this->get(route('kasir.order.create'))->assertForbidden();
     Livewire::test(OrderCreate::class)->assertForbidden();
 
     auth()->logout();
@@ -285,6 +328,7 @@ it('allows only the owning cashier to edit and preserves identity, discount, and
     ]);
 
     $this->actingAs(User::factory()->create(['role' => 'kasir']));
+    $this->get(route('kasir.order.show', $order))->assertNotFound();
     $this->get(route('kasir.order.edit', $order))->assertNotFound();
     expect(fn () => app(OrderWorkflow::class)->update(auth()->user(), $order->id, []))
         ->toThrow(HttpException::class);
@@ -390,6 +434,66 @@ it('calculates mixed kilogram and per-item lines with exact cent totals', functi
     $this->assertDatabaseHas('order_items', [
         'order_id' => $order->id, 'service_id' => $piece->id, 'line_total' => '25000.20',
     ]);
+});
+
+it('keeps the original service name, unit and price during note and quantity edits', function () {
+    $this->actingAs(User::factory()->create(['role' => 'kasir']));
+    $customer = orderCustomer();
+    $service = orderService();
+    $newService = orderService(['name' => 'Layanan baru', 'unit' => 'item', 'price' => '3000.00']);
+    $originalName = $service->name;
+    createOrderComponent(orderPayload($customer, $service));
+    $order = Order::query()->sole();
+    $initialTotal = $order->total_amount;
+
+    $service->update(['name' => 'Nama katalog baru', 'unit' => 'item', 'price' => '20000.00']);
+    editOrderComponent($order, orderPayload($customer, $service, ['notes' => 'Catatan baru']))->assertHasNoErrors();
+    expect($order->fresh()->total_amount)->toBe($initialTotal);
+
+    editOrderComponent($order, orderPayload($customer, $service, ['items' => [
+        ['service_id' => (string) $service->id, 'quantity' => '2.500'],
+        ['service_id' => (string) $newService->id, 'quantity' => '1'],
+    ]]))->assertHasNoErrors();
+
+    $snapshots = $order->items()->get()->keyBy('service_id');
+    expect($snapshots[$service->id]->service_name)->toBe($originalName)
+        ->and($snapshots[$service->id]->unit)->toBe('kg')
+        ->and($snapshots[$service->id]->unit_price)->toBe('7000.00')
+        ->and($snapshots[$newService->id]->unit_price)->toBe('3000.00')
+        ->and($order->fresh()->total_amount)->toBe('20500.00');
+});
+
+it('returns the same order for a persisted submission and rejects a changed payload', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $customer = orderCustomer();
+    $service = orderService();
+    $key = (string) Str::uuid();
+    $orders = app(OrderWorkflow::class);
+    $payload = ['customer_id' => $customer->id, 'notes' => null, 'items' => [['service_id' => $service->id, 'quantity' => '1']]];
+
+    $order = $orders->create($cashier, $payload, $key);
+    expect($orders->create($cashier, $payload, $key)->id)->toBe($order->id);
+    expect(fn () => $orders->create($cashier, [...$payload, 'notes' => 'Berbeda'], $key))
+        ->toThrow(ValidationException::class);
+    expect(Order::query()->count())->toBe(1);
+});
+
+it('retains an archived service snapshot when editing an older order', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $this->actingAs($cashier);
+    $customer = orderCustomer();
+    $service = orderService();
+    createOrderComponent(orderPayload($customer, $service));
+    $order = Order::query()->sole();
+    $order->items()->update(['service_id' => null]);
+
+    Livewire::test(OrderEdit::class, ['order' => $order])
+        ->assertSee($service->name)
+        ->set('form.notes', 'Arsip tidak mengubah tarif')->call('save')->assertHasNoErrors();
+
+    expect($order->items()->sole()->service_id)->toBeNull()
+        ->and($order->items()->sole()->unit_price)->toBe('7000.00')
+        ->and($order->fresh()->total_amount)->toBe('14000.00');
 });
 
 it('rejects quantities beyond the supported range and fractional item units', function () {
