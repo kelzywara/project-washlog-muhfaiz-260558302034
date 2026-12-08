@@ -313,11 +313,15 @@ class OrderForecastManager
         $knownValues = $dailyCounts;
         $forecasts = [];
         $historyDayCount = count($dailyCounts);
+        $trendScale = max(1, $historyDayCount - 1);
+
+        $todayFeatures = $this->features($historyDayCount, $today, $knownValues, $trendScale, $lagScale);
+        $knownValues[] = max(0, (int) round($this->model->predict($todayFeatures, $coefficients)));
 
         for ($offset = 0; $offset < 7; $offset++) {
             $forecastDate = $today->addDays($offset + 1);
-            $index = $historyDayCount + $offset;
-            $features = $this->features($index, $forecastDate, $knownValues, max(1, $historyDayCount - 1), $lagScale);
+            $index = $historyDayCount + $offset + 1;
+            $features = $this->features($index, $forecastDate, $knownValues, $trendScale, $lagScale);
             $prediction = max(0, (int) round($this->model->predict($features, $coefficients)));
             $knownValues[] = $prediction;
             $forecasts[] = $this->chartPoint($forecastDate, $prediction);

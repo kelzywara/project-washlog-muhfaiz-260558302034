@@ -5,6 +5,7 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\OrderForecastManager;
+use App\Services\RegularizedLinearRegression;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
@@ -215,4 +216,119 @@ it('keeps demo and operational forecast caches isolated', function () {
     expect($demoForecast['historyDayCount'])->toBe(180)
         ->and($operationalForecast['historyDayCount'])->toBe(0)
         ->and($operationalForecast['mode'])->toBe('statistical_estimate');
+});
+
+it('aligns dateForIndex and 7-day lag features with each forecast date without a one-day shift', function () {
+    $this->travelTo(ownerForecastTimestamp('2026-11-22 12:00:00'));
+    [$cashier, $customer] = ownerForecastActors();
+    $today = CarbonImmutable::now('Asia/Jakarta')->startOfDay();
+    $historyDayCount = 98;
+    $firstDate = $today->subDays($historyDayCount);
+    $weekdayCounts = [
+        1 => 1,
+        2 => 2,
+        3 => 3,
+        4 => 4,
+        5 => 5,
+        6 => 12,
+        7 => 6,
+    ];
+    $countsByDate = [];
+
+    for ($dayIndex = 0; $dayIndex < $historyDayCount; $dayIndex++) {
+        $date = $firstDate->addDays($dayIndex);
+        $dailyOrderCount = $weekdayCounts[$date->dayOfWeekIso];
+        $countsByDate[$date->toDateString()] = $dailyOrderCount;
+
+        for ($orderNumber = 0; $orderNumber < $dailyOrderCount; $orderNumber++) {
+            ownerForecastOrder(
+                $cashier,
+                $customer,
+                sprintf('WASH-FC-ALIGN-%03d-%d', $dayIndex, $orderNumber),
+                $date->setTime(12, 0)->toDateTimeString(),
+            );
+        }
+    }
+
+    $recordedPredictions = [];
+    $regressionSpy = new class($recordedPredictions) extends RegularizedLinearRegression
+    {
+        /** @var array<int, array{features: array<int, float>, prediction: float}> */
+        private array $records;
+
+        /**
+         * @param  array<int, array{features: array<int, float>, prediction: float}>  $records
+         */
+        public function __construct(array &$records)
+        {
+            $this->records = &$records;
+        }
+
+        public function predict(array $features, array $coefficients): float
+        {
+            $prediction = parent::predict($features, $coefficients);
+            $this->records[] = [
+                'features' => $features,
+                'prediction' => $prediction,
+            ];
+
+            return $prediction;
+        }
+    };
+    $this->app->instance(RegularizedLinearRegression::class, $regressionSpy);
+    $manager = app(OrderForecastManager::class);
+
+    $forecast = $manager->forecast();
+
+    expect($forecast['mode'])->toBe('machine_learning')
+        ->and($forecast['historyDayCount'])->toBe($historyDayCount)
+        ->and($forecast['forecast'])->toHaveCount(7);
+
+    $mlCalls = array_slice($recordedPredictions, -8);
+    expect($mlCalls)->toHaveCount(8);
+
+    $trendScale = max(1, $historyDayCount - 1);
+    $lagScale = max(1.0, $forecast['historyOrderCount'] / $historyDayCount);
+    $dateForIndex = new ReflectionMethod(OrderForecastManager::class, 'dateForIndex');
+
+    $todayCall = $mlCalls[0];
+    $todayIndex = (int) round($todayCall['features'][1] * $trendScale);
+    $todayIntermediatePrediction = max(0, (int) round($todayCall['prediction']));
+
+    expect($todayIndex)->toBe($historyDayCount)
+        ->and($dateForIndex->invoke($manager, $todayIndex, $historyDayCount, $today)->toDateString())
+        ->toBe($today->toDateString())
+        ->and($todayCall['features'][8] * $lagScale)
+        ->toEqualWithDelta((float) $countsByDate[$today->subDays(7)->toDateString()], 1.0e-9);
+
+    $saturdayForecastCount = null;
+    $otherForecastCounts = [];
+
+    foreach ($forecast['forecast'] as $offset => $point) {
+        $forecastDate = CarbonImmutable::parse($point['date'], 'Asia/Jakarta');
+        $call = $mlCalls[$offset + 1];
+        $index = (int) round($call['features'][1] * $trendScale);
+        $lagDate = $forecastDate->subDays(7);
+        $expectedLagCount = $lagDate->equalTo($today)
+            ? $todayIntermediatePrediction
+            : $countsByDate[$lagDate->toDateString()];
+
+        expect($index)->toBe($historyDayCount + $offset + 1)
+            ->and($dateForIndex->invoke($manager, $index, $historyDayCount, $today)->toDateString())
+            ->toBe($point['date'])
+            ->and($call['features'][8] * $lagScale)
+            ->toEqualWithDelta((float) $expectedLagCount, 1.0e-9);
+
+        if ($forecastDate->dayOfWeekIso === 6) {
+            $saturdayForecastCount = $point['count'];
+        } else {
+            $otherForecastCounts[] = $point['count'];
+        }
+    }
+
+    expect($saturdayForecastCount)->not->toBeNull();
+
+    foreach ($otherForecastCounts as $otherCount) {
+        expect($saturdayForecastCount)->toBeGreaterThan($otherCount);
+    }
 });
