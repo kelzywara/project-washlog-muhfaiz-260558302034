@@ -94,6 +94,21 @@ it('records a confirmed partial payment and refreshes the order payment summary'
         ->and((string) $order->fresh()->status)->toBe('diterima');
 });
 
+it('displays payment notes in payment history when present', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+    $this->actingAs($cashier);
+
+    Livewire::test(OrderShow::class, ['order' => $order])
+        ->set('paymentAmount', '30000.00')
+        ->set('paymentMethod', 'transfer')
+        ->set('paymentNotes', 'DP transfer BCA dari <pelanggan>')
+        ->call('recordPayment')
+        ->assertHasNoErrors()
+        ->assertSeeText('DP transfer BCA dari <pelanggan>')
+        ->assertDontSee('<pelanggan>', false);
+});
+
 it('rejects malformed, zero, negative, and out-of-range payment amounts', function (string $amount) {
     $cashier = User::factory()->create(['role' => 'kasir']);
     $order = cashierPaymentOrder($cashier);

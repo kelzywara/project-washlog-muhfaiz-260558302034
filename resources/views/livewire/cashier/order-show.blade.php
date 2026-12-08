@@ -101,6 +101,9 @@
                                         </div>
                                         <p class="shrink-0 font-semibold text-white">{{ $pricing->formatRupiah((string) $payment->amount) }}</p>
                                     </div>
+                                    @if ($payment->notes)
+                                        <p class="mt-1.5 break-words text-xs text-blue-100">{{ $payment->notes }}</p>
+                                    @endif
                                 </li>
                             @endforeach
                         </ul>
