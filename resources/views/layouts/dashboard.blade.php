@@ -12,6 +12,7 @@
             ['label' => 'Kasir', 'href' => route('owner.kasir.index'), 'route' => 'owner.kasir.*', 'navigate' => true],
             ['label' => 'Pelanggan', 'href' => route('owner.pelanggan.index'), 'route' => 'owner.pelanggan.*', 'navigate' => true],
             ['label' => 'Laporan', 'href' => route('owner.reports.index'), 'route' => 'owner.reports.*', 'navigate' => true],
+            ['label' => 'Pengeluaran', 'href' => route('owner.expenses.index'), 'route' => 'owner.expenses.*', 'navigate' => true],
             ['label' => 'Prediksi', 'href' => route('owner.forecasts.index'), 'route' => 'owner.forecasts.*', 'navigate' => true],
         ],
         'kasir' => [
@@ -30,7 +31,7 @@
         ? $navigation
         : array_slice($navigation, 0, 3);
     $mobileNavigationColumns = match ($role) {
-        'owner' => 'grid-cols-3 min-[430px]:grid-cols-6',
+        'owner' => 'grid-cols-4 sm:grid-cols-7',
         'pelanggan' => 'grid-cols-4',
         default => 'grid-cols-3',
     };
@@ -97,7 +98,7 @@
                 </div>
             </header>
 
-            <main id="workspace-content" tabindex="-1" @class(['mx-auto max-w-7xl px-4 pt-7 sm:px-6 sm:pt-9 lg:px-10 lg:pb-12', 'pb-40 min-[430px]:pb-28' => $role === 'owner', 'pb-28' => $role !== 'owner'])>
+            <main id="workspace-content" tabindex="-1" @class(['mx-auto max-w-7xl px-4 pt-7 sm:px-6 sm:pt-9 lg:px-10 lg:pb-12', 'pb-40 sm:pb-28' => $role === 'owner', 'pb-28' => $role !== 'owner'])>
                 <div class="mb-7 flex flex-col justify-between gap-4 sm:mb-9 sm:flex-row sm:items-end">
                     <div>
                     <p class="text-[11px] font-bold uppercase tracking-[0.16em] text-wash-ink">{{ $roleLabel }} / Washlog</p>

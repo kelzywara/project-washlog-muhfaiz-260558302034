@@ -31,6 +31,8 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M16 19.25v-1.5a3.25 3.25 0 0 0-3.25-3.25h-5.5A3.25 3.25 0 0 0 4 17.75v1.5M10 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM16 4.75a3.5 3.5 0 0 1 0 6.75m1.5 3.25a3.25 3.25 0 0 1 2.5 3.16v1.34"/>
             @elseif ($label === 'Laporan')
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 19.25V12m5 7.25V5.5m5 13.75v-9m5 9V3.75M2.75 20.25h18.5"/>
+            @elseif ($label === 'Pengeluaran')
+                <rect x="3.75" y="6.25" width="16.5" height="11.5" rx="2"/><circle cx="12" cy="12" r="2.25"/><path stroke-linecap="round" d="M7 9.5v5M17 9.5v5"/>
             @elseif ($label === 'Prediksi')
                 <path stroke-linecap="round" stroke-linejoin="round" d="m4 17 5-5 3.5 3.5L20 7.5M14.5 7.5H20V13"/>
             @elseif ($label === 'Chatbot FAQ')

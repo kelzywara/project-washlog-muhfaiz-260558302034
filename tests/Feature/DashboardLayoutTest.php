@@ -32,8 +32,10 @@ it('renders owner navigation with an active dashboard link', function () {
         ->assertSee('Kasir')
         ->assertSee('Pelanggan')
         ->assertSee('Laporan')
+        ->assertSee('Pengeluaran')
         ->assertSee('Prediksi')
         ->assertSee(route('owner.forecasts.index'), false)
+        ->assertSee(route('owner.expenses.index'), false)
         ->assertSee(route('owner.reports.index'), false)
         ->assertDontSee('Order Baru')
         ->assertSee('aria-current="page"', false)
@@ -41,7 +43,20 @@ it('renders owner navigation with an active dashboard link', function () {
         ->assertSee(route('owner.pelanggan.index'), false)
         ->assertSee('wire:navigate', false);
 
-    expect(substr_count($response->getContent(), 'wire:navigate'))->toBe(14);
+    expect(substr_count($response->getContent(), 'wire:navigate'))->toBe(16);
+});
+
+it('marks Pengeluaran active in owner desktop and mobile navigation when visiting expenses page', function () {
+    $owner = User::factory()->create(['role' => 'owner']);
+    $expensesUrl = preg_quote(route('owner.expenses.index'), '/');
+
+    $response = $this->actingAs($owner)
+        ->get(route('owner.expenses.index'))
+        ->assertOk()
+        ->assertSee('grid-cols-4 sm:grid-cols-7', false);
+
+    expect(preg_match_all('/<a\b[^>]*href="'.$expensesUrl.'"[^>]*aria-current="page"[^>]*>/', $response->getContent()))
+        ->toBe(2);
 });
 
 it('renders cashier navigation with an active queue link', function () {
