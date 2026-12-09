@@ -204,3 +204,64 @@ it('always assigns the customer role to public registration', function () {
         'role' => 'pelanggan',
     ]);
 });
+
+it('rate limits Livewire registration attempts after five attempts per minute per IP while allowing other IPs', function () {
+    $this->freezeTime();
+    $defaultIpKey = 'register:'.hash('sha256', '127.0.0.1');
+    $otherIp = '203.0.113.11';
+    RateLimiter::clear($defaultIpKey);
+    RateLimiter::clear('register:'.hash('sha256', $otherIp));
+
+    foreach (range(1, 5) as $attempt) {
+        Livewire::test(Register::class)
+            ->set('name', 'Pelanggan '.$attempt)
+            ->set('email', "limit-{$attempt}@example.test")
+            ->set('password', 'washlog123')
+            ->set('password_confirmation', 'washlog123')
+            ->call('register')
+            ->assertRedirect(route('login'))
+            ->assertHasNoErrors();
+    }
+
+    Livewire::test(Register::class)
+        ->set('name', 'Pelanggan 6')
+        ->set('email', 'limit-6@example.test')
+        ->set('password', 'washlog123')
+        ->set('password_confirmation', 'washlog123')
+        ->call('register')
+        ->assertHasErrors('email')
+        ->assertSee('Terlalu banyak percobaan pendaftaran. Coba lagi dalam');
+
+    $this->assertDatabaseMissing('users', ['email' => 'limit-6@example.test']);
+    expect(RateLimiter::attempts($defaultIpKey))->toBe(5);
+
+    $page = $this->withServerVariables(['REMOTE_ADDR' => $otherIp])
+        ->get(route('register'))
+        ->assertOk();
+
+    preg_match('/wire:snapshot="([^"]+)"/', $page->getContent(), $matches);
+    $snapshot = html_entity_decode($matches[1], ENT_QUOTES);
+
+    $this->withServerVariables(['REMOTE_ADDR' => $otherIp])
+        ->withHeader('X-Livewire', 'true')
+        ->postJson(route('default-livewire.update'), [
+            '_token' => csrf_token(),
+            'components' => [[
+                'snapshot' => $snapshot,
+                'updates' => [
+                    'name' => 'Pelanggan IP Lain',
+                    'email' => 'other-ip@example.test',
+                    'password' => 'washlog123',
+                    'password_confirmation' => 'washlog123',
+                ],
+                'calls' => [['path' => '', 'method' => 'register', 'params' => []]],
+            ]],
+        ])
+        ->assertOk();
+
+    $this->assertDatabaseHas('users', [
+        'email' => 'other-ip@example.test',
+        'role' => 'pelanggan',
+    ]);
+    expect(RateLimiter::attempts('register:'.hash('sha256', $otherIp)))->toBe(1);
+});

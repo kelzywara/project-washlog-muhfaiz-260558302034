@@ -5,7 +5,9 @@ namespace App\Livewire\Auth;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -25,6 +27,18 @@ class Register extends Component
 
     public function register(): void
     {
+        $key = $this->rateLimitKey();
+
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $seconds = RateLimiter::availableIn($key);
+
+            throw ValidationException::withMessages([
+                'email' => "Terlalu banyak percobaan pendaftaran. Coba lagi dalam {$seconds} detik.",
+            ]);
+        }
+
+        RateLimiter::hit($key, 60);
+
         $this->email = Str::lower(trim($this->email));
 
         $validated = $this->validate([
@@ -63,5 +77,10 @@ class Register extends Component
     public function render(): View
     {
         return view('livewire.auth.register');
+    }
+
+    private function rateLimitKey(): string
+    {
+        return 'register:'.hash('sha256', (string) request()->ip());
     }
 }
