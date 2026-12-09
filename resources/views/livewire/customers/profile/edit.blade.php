@@ -39,6 +39,9 @@
                 <p class="text-xs text-blue-100">Bergabung sejak</p>
                 <p class="mt-1 text-sm font-semibold">{{ $user->created_at->locale('id')->translatedFormat('d F Y') }}</p>
             </div>
+            <div class="mt-5 border-t border-white/15 pt-4">
+                <x-button :href="route('account.password.edit')" variant="light" size="small" class="w-full">Ubah Password</x-button>
+            </div>
         </aside>
     </div>
 </div>

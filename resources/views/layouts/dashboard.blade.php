@@ -93,6 +93,7 @@
                     </div>
                     <div class="flex items-center gap-3">
                         <span class="hidden max-w-44 truncate text-sm font-semibold text-slate-700 sm:block">{{ auth()->user()->name }}</span>
+                        <a href="{{ route('account.password.edit') }}" class="inline-flex min-h-10 items-center rounded-full border border-slate-200 bg-white px-3.5 text-xs font-semibold text-wash-navy transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wash-blue">Ubah Password</a>
                         <livewire:auth.logout-button />
                     </div>
                 </div>

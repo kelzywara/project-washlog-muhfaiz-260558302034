@@ -34,6 +34,41 @@
             </section>
         @endif
 
+        @if ($canResetCustomerPassword)
+            <section class="mt-7 border-t border-slate-100 pt-5" aria-labelledby="customer-password-reset-heading">
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h2 id="customer-password-reset-heading" class="text-lg font-semibold text-wash-navy">Reset password akun pelanggan</h2>
+                        <p class="mt-1 text-sm text-slate-600">Buat password sementara otomatis untuk pelanggan. Password hanya ditampilkan satu kali saja.</p>
+                    </div>
+                    <x-button
+                        type="button"
+                        variant="secondary"
+                        class="w-full shrink-0 sm:w-auto"
+                        wire:click="resetCustomerPassword"
+                        wire:confirm="Buat password sementara baru untuk akun pelanggan {{ $customer->user?->name ?? $customer->name }}?"
+                        wire:loading.attr="disabled"
+                        wire:target="resetCustomerPassword"
+                    >
+                        <span wire:loading.remove wire:target="resetCustomerPassword">Buat Password Sementara</span>
+                        <span wire:loading wire:target="resetCustomerPassword">Membuat…</span>
+                    </x-button>
+                </div>
+
+                @if ($temporaryPassword !== null)
+                    <div class="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-950" role="status" data-temporary-password>
+                        <p class="text-xs font-bold uppercase tracking-wide">Password sementara (ditampilkan satu kali saja)</p>
+                        <p class="mt-2 select-all break-all rounded-xl bg-white px-4 py-3 font-mono text-base font-bold text-wash-navy">{{ $temporaryPassword }}</p>
+                        <p class="mt-2 text-xs leading-5 text-amber-900">Segera salin dan berikan ke pelanggan. Setelah halaman dimuat ulang, password ini tidak dapat dilihat lagi.</p>
+                    </div>
+                @endif
+            </section>
+        @elseif (auth()->user()->role === 'owner' && $isProtectedDemoCustomer)
+            <section class="mt-7 border-t border-slate-100 pt-5">
+                <p class="text-sm text-slate-500">Akun demo pelanggan terlindungi dan password-nya tidak dapat diatur ulang dari halaman ini.</p>
+            </section>
+        @endif
+
         <section class="mt-7 border-t border-slate-100 pt-5" aria-labelledby="order-history-heading">
             <div class="mb-4 flex flex-wrap items-end justify-between gap-2">
                 <div><h2 id="order-history-heading" class="text-lg font-semibold text-wash-navy">Riwayat Pesanan</h2><p class="mt-1 text-sm text-slate-500">Menampilkan hingga 10 order terbaru beserta detail item.</p></div>

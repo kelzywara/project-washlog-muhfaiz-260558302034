@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\PreventPrivatePageCaching;
+use App\Livewire\Account\Password as AccountPassword;
 use App\Livewire\Auth\Login;
 use App\Livewire\Auth\Register;
 use App\Livewire\Cashier\OrderCreate;
@@ -43,6 +44,10 @@ if (app()->environment('local', 'testing')) {
 Route::middleware('guest')->group(function (): void {
     Route::livewire('/login', Login::class)->name('login');
     Route::livewire('/register', Register::class)->name('register');
+});
+
+Route::middleware([PreventPrivatePageCaching::class, 'auth'])->group(function (): void {
+    Route::livewire('/akun/password', AccountPassword::class)->name('account.password.edit');
 });
 
 Route::middleware([PreventPrivatePageCaching::class, 'auth', 'role:owner'])->prefix('owner')->name('owner.')->group(function (): void {

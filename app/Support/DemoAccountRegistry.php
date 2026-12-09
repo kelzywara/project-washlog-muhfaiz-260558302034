@@ -33,4 +33,15 @@ class DemoAccountRegistry
                 ->where('role', $account['role'])
                 ->first();
     }
+
+    public static function isProtected(User $user): bool
+    {
+        foreach (array_keys(self::definitions()) as $key) {
+            if (self::find($key)?->is($user)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }
