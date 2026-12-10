@@ -249,3 +249,74 @@ it('renders a clear empty state when the selected period has no report data', fu
         ->assertSee('Belum ada item layanan pada periode ini.')
         ->assertSee('Rp 0,00');
 });
+
+it('groups cash chart data for 7, 30, 90 and 366 days without changing totals', function () {
+    $this->travelTo(ownerReportTimestamp('2026-11-21 12:00:00'));
+    $owner = User::factory()->create(['role' => 'owner']);
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = ownerReportOrder($cashier, ownerReportCustomer(), 'WASH-RPT-LONG-01', '2025-11-22 10:00:00', '500000.00');
+
+    ownerReportPayment($order, '25000.00', 'berhasil', '2025-11-25 10:00:00');
+    ownerReportPayment($order, '40000.00', 'berhasil', '2026-09-01 10:00:00');
+    ownerReportPayment($order, '60000.00', 'berhasil', '2026-11-20 15:00:00');
+
+    $manager = app(OwnerReportManager::class);
+
+    $sevenDays = $manager->summarize('2026-11-15', '2026-11-21');
+    expect($sevenDays['cashChartGranularity'])->toBe('day')
+        ->and($sevenDays['cashChart'])->toHaveCount(7)
+        ->and($sevenDays['cashReceivedCents'])->toBe(6_000_000)
+        ->and(array_sum(array_column($sevenDays['cashChart'], 'amountCents')))->toBe($sevenDays['cashReceivedCents']);
+
+    $daily = $manager->summarize('2026-10-23', '2026-11-21');
+    expect($daily['cashChartGranularity'])->toBe('day')
+        ->and($daily['cashChart'])->toHaveCount(30)
+        ->and($daily['cashReceivedCents'])->toBe(6_000_000)
+        ->and(array_sum(array_column($daily['cashChart'], 'amountCents')))->toBe($daily['cashReceivedCents']);
+
+    $weekly = $manager->summarize('2026-08-24', '2026-11-21');
+    expect($weekly['cashChartGranularity'])->toBe('week')
+        ->and($weekly['cashChart'])->toHaveCount(13)
+        ->and($weekly['cashReceivedCents'])->toBe(10_000_000)
+        ->and(array_sum(array_column($weekly['cashChart'], 'amountCents')))->toBe($weekly['cashReceivedCents']);
+
+    $yearly = $manager->summarize('2025-11-21', '2026-11-21');
+    expect($yearly['cashChartGranularity'])->toBe('month')
+        ->and($yearly['cashChart'])->toHaveCount(13)
+        ->and($yearly['cashReceivedCents'])->toBe(12_500_000)
+        ->and(array_sum(array_column($yearly['cashChart'], 'amountCents')))->toBe($yearly['cashReceivedCents']);
+
+    $this->actingAs($owner);
+
+    foreach (['2026-11-15', '2026-10-23'] as $startDate) {
+        Livewire::test(OwnerReportIndex::class)
+            ->set('startDate', $startDate)
+            ->set('endDate', '2026-11-21')
+            ->call('applyFilters')
+            ->assertHasNoErrors()
+            ->assertSee('Grafik pemasukan harian')
+            ->assertSee('Rp 60.000,00')
+            ->assertSee('data-report-date="'.$startDate.'"', false)
+            ->assertSee('data-report-date="2026-11-21"', false);
+    }
+
+    Livewire::test(OwnerReportIndex::class)
+        ->set('startDate', '2026-08-24')
+        ->set('endDate', '2026-11-21')
+        ->call('applyFilters')
+        ->assertHasNoErrors()
+        ->assertSee('Grafik pemasukan mingguan')
+        ->assertSee('Rp 100.000,00')
+        ->assertSee('data-report-date="2026-08-31"', false)
+        ->assertSee('data-amount-cents="4000000"', false);
+
+    Livewire::test(OwnerReportIndex::class)
+        ->set('startDate', '2025-11-21')
+        ->set('endDate', '2026-11-21')
+        ->call('applyFilters')
+        ->assertHasNoErrors()
+        ->assertSee('Grafik pemasukan bulanan')
+        ->assertSee('Rp 125.000,00')
+        ->assertSee('data-report-date="2026-09-01"', false)
+        ->assertSee('data-amount-cents="4000000"', false);
+});

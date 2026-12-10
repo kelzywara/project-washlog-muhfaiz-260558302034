@@ -79,9 +79,22 @@
 
     <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,0.75fr)]">
         <x-card class="min-w-0 p-5 sm:p-6">
+            @php
+                $chartGranularity = $report['cashChartGranularity'];
+                $chartTitle = match ($chartGranularity) {
+                    'week' => 'Grafik pemasukan mingguan',
+                    'month' => 'Grafik pemasukan bulanan',
+                    default => 'Grafik pemasukan harian',
+                };
+                $chartRegionLabel = match ($chartGranularity) {
+                    'week' => 'Grafik kas diterima per minggu untuk '.$periodLabel,
+                    'month' => 'Grafik kas diterima per bulan untuk '.$periodLabel,
+                    default => 'Grafik kas diterima per hari untuk '.$periodLabel,
+                };
+            @endphp
             <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
                 <div>
-                    <h2 class="font-semibold text-wash-navy">Grafik pemasukan harian</h2>
+                    <h2 class="font-semibold text-wash-navy">{{ $chartTitle }}</h2>
                     <p class="mt-1 text-sm text-slate-500">Kas dari pembayaran berhasil · {{ $periodLabel }}</p>
                 </div>
                 <p class="text-sm font-bold text-wash-ink">{{ $pricing->formatRupiah($pricing->formatCents($report['cashReceivedCents'])) }}</p>
@@ -93,33 +106,46 @@
                 </div>
             @else
                 @php
-                    $maximumDailyCash = max(array_column($report['cashByDay'], 'amountCents'));
+                    $chartBars = $report['cashChart'];
+                    $barCount = count($chartBars);
+                    $maximumCash = max(array_column($chartBars, 'amountCents'));
+                    $labelStep = match (true) {
+                        $barCount <= 14 => 1,
+                        $barCount <= 31 => 5,
+                        default => max(2, (int) ceil($barCount / 6)),
+                    };
+                    $barColumnClass = $chartGranularity === 'day' && $labelStep > 1
+                        ? 'min-w-3.5 sm:min-w-4'
+                        : 'min-w-9';
                 @endphp
-                <div class="relative mt-5 max-w-full overflow-x-auto rounded-2xl border border-slate-100 bg-slate-50/70 px-4 pt-4" tabindex="0" role="region" aria-label="Grafik kas diterima per hari untuk {{ $periodLabel }}">
-                    <div class="flex min-w-[48rem] items-end gap-2" style="height: 13rem">
-                        @foreach ($report['cashByDay'] as $day)
+                <div class="relative mt-5 max-w-full overflow-x-auto rounded-2xl border border-slate-100 bg-slate-50/70 px-4 pt-4 pb-2" tabindex="0" role="region" aria-label="{{ $chartRegionLabel }}">
+                    <div class="flex min-w-full w-max items-end gap-1.5 sm:gap-2" style="height: 13rem">
+                        @foreach ($chartBars as $bar)
                             @php
-                                $barHeight = $day['amountCents'] > 0 && $maximumDailyCash > 0
-                                    ? max(3, (int) round(($day['amountCents'] / $maximumDailyCash) * 100))
+                                $barHeight = $bar['amountCents'] > 0 && $maximumCash > 0
+                                    ? max(3, (int) round(($bar['amountCents'] / $maximumCash) * 100))
                                     : 0;
+                                $showLabel = $loop->first
+                                    || $loop->last
+                                    || ($loop->iteration % $labelStep === 0 && ($barCount - $loop->iteration) >= max(1, intdiv($labelStep, 2)));
                             @endphp
-                            <div class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
+                            <div class="flex h-full {{ $barColumnClass }} flex-1 flex-col items-center justify-end gap-2">
                                 <div class="flex w-full flex-1 items-end justify-center rounded-t bg-blue-100/60">
                                     <div
                                         class="w-full max-w-5 rounded-t-md bg-wash-blue transition-[height] duration-200"
-                                        data-report-date="{{ $day['date'] }}"
-                                        data-amount-cents="{{ $day['amountCents'] }}"
+                                        data-report-date="{{ $bar['date'] }}"
+                                        data-amount-cents="{{ $bar['amountCents'] }}"
                                         style="height: {{ $barHeight }}%"
-                                        title="{{ $day['fullDate'] }}: {{ $pricing->formatRupiah($pricing->formatCents($day['amountCents'])) }}"
+                                        title="{{ $bar['fullDate'] }}: {{ $pricing->formatRupiah($pricing->formatCents($bar['amountCents'])) }}"
                                     ></div>
                                 </div>
-                                <span class="min-h-4 text-[10px] font-medium text-slate-500">{{ $loop->first || $loop->iteration % 5 === 0 || $loop->last ? $day['label'] : '' }}</span>
-                                <span class="sr-only">{{ $day['fullDate'] }}: {{ $pricing->formatRupiah($pricing->formatCents($day['amountCents'])) }}</span>
+                                <span class="min-h-4 whitespace-nowrap text-[10px] font-medium text-slate-500">{{ $showLabel ? $bar['label'] : '' }}</span>
+                                <span class="sr-only">{{ $bar['fullDate'] }}: {{ $pricing->formatRupiah($pricing->formatCents($bar['amountCents'])) }}</span>
                             </div>
                         @endforeach
                     </div>
                 </div>
-                <p class="mt-2 text-xs text-slate-500">Geser grafik ke samping untuk melihat seluruh tanggal.</p>
+                <p class="mt-2 text-xs text-slate-500">Geser grafik ke samping bila rentang tanggal melebihi lebar layar.</p>
             @endif
         </x-card>
 

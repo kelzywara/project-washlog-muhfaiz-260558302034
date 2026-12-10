@@ -43,6 +43,8 @@ class OwnerReportManager
      *     outstandingCents: int,
      *     statusCounts: array<string, int>,
      *     cashByDay: array<int, array{date: string, label: string, fullDate: string, amountCents: int}>,
+     *     cashChartGranularity: 'day'|'week'|'month',
+     *     cashChart: array<int, array{date: string, label: string, fullDate: string, amountCents: int}>,
      *     bestSellingServices: Collection<int, OrderItem>,
      *     expenseCount: int,
      *     expenseCents: int
@@ -118,6 +120,8 @@ class OwnerReportManager
             ->where('expense_date', '<', $localEnd->addDay()->toDateString())
             ->selectRaw('COUNT(*) as entry_count, COALESCE(SUM(ROUND(amount * 100)), 0) as cents')->first();
 
+        [$cashChartGranularity, $cashChart] = $this->buildCashChart($cashByDay);
+
         return [
             'orderCount' => array_sum($statusCounts),
             'orderValueCents' => $orderValueCents,
@@ -125,10 +129,67 @@ class OwnerReportManager
             'outstandingCents' => $outstandingCents,
             'statusCounts' => $statusCounts,
             'cashByDay' => $cashByDay,
+            'cashChartGranularity' => $cashChartGranularity,
+            'cashChart' => $cashChart,
             'bestSellingServices' => $bestSellingServices,
             'expenseCount' => (int) $expenses->entry_count,
             'expenseCents' => (int) $expenses->cents,
         ];
+    }
+
+    /**
+     * @param  array<int, array{date: string, label: string, fullDate: string, amountCents: int}>  $cashByDay
+     * @return array{0: 'day'|'week'|'month', 1: array<int, array{date: string, label: string, fullDate: string, amountCents: int}>}
+     */
+    private function buildCashChart(array $cashByDay): array
+    {
+        $dayCount = count($cashByDay);
+
+        if ($dayCount <= 60) {
+            return ['day', $cashByDay];
+        }
+
+        if ($dayCount <= 180) {
+            $buckets = [];
+
+            foreach (array_chunk($cashByDay, 7) as $chunk) {
+                $first = $chunk[0];
+                $last = $chunk[count($chunk) - 1];
+                $firstDate = CarbonImmutable::parse($first['date'], self::DISPLAY_TIMEZONE)->locale('id');
+                $lastDate = CarbonImmutable::parse($last['date'], self::DISPLAY_TIMEZONE)->locale('id');
+
+                $buckets[] = [
+                    'date' => $first['date'],
+                    'label' => $firstDate->translatedFormat('d M'),
+                    'fullDate' => $first['date'] === $last['date']
+                        ? $first['fullDate']
+                        : $firstDate->translatedFormat('d M').' – '.$lastDate->translatedFormat('d M Y'),
+                    'amountCents' => array_sum(array_column($chunk, 'amountCents')),
+                ];
+            }
+
+            return ['week', $buckets];
+        }
+
+        $monthly = [];
+
+        foreach ($cashByDay as $day) {
+            $monthKey = substr($day['date'], 0, 7);
+
+            if (! isset($monthly[$monthKey])) {
+                $localDate = CarbonImmutable::parse($day['date'], self::DISPLAY_TIMEZONE)->locale('id');
+                $monthly[$monthKey] = [
+                    'date' => $day['date'],
+                    'label' => $localDate->translatedFormat('M y'),
+                    'fullDate' => $localDate->translatedFormat('F Y'),
+                    'amountCents' => 0,
+                ];
+            }
+
+            $monthly[$monthKey]['amountCents'] += $day['amountCents'];
+        }
+
+        return ['month', array_values($monthly)];
     }
 
     /**
