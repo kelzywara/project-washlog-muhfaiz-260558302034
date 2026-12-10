@@ -10,7 +10,9 @@ class RoleMiddleware
 {
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
-        abort_unless($request->user() !== null && in_array($request->user()->role, $roles, true), 403);
+        $user = $request->user();
+
+        abort_unless($user !== null && ! $user->trashed() && in_array($user->role, $roles, true), 403);
 
         return $next($request);
     }

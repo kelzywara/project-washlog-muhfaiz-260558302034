@@ -85,11 +85,10 @@ class OrderWorkflow
      */
     public function update(User $cashier, int $orderId, array $attributes): ?string
     {
-        abort_unless($cashier->role === 'kasir', 403);
+        abort_unless(! $cashier->trashed() && in_array($cashier->role, ['kasir', 'owner'], true), 403);
 
-        return DB::transaction(function () use ($cashier, $orderId, $attributes): ?string {
+        return DB::transaction(function () use ($orderId, $attributes): ?string {
             $order = Order::query()->whereKey($orderId)->lockForUpdate()->firstOrFail();
-            abort_unless($order->created_by === $cashier->id, 404);
 
             $restriction = $this->editing->restrictionFor($order);
 

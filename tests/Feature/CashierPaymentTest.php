@@ -303,17 +303,34 @@ it('rejects invalid payment methods and leaves the database unchanged', function
     expect(Payment::query()->count())->toBe(0);
 });
 
-it('does not allow another cashier to view or record payment for an order', function () {
-    $owner = User::factory()->create(['role' => 'kasir']);
-    $order = cashierPaymentOrder($owner);
-    $this->actingAs(User::factory()->create(['role' => 'kasir']));
+it('allows another active cashier and owner to view and record payment for an order', function () {
+    $creator = User::factory()->create(['role' => 'kasir']);
+    $otherCashier = User::factory()->create(['role' => 'kasir']);
+    $owner = User::factory()->create(['role' => 'owner']);
+    $order = cashierPaymentOrder($creator);
 
-    $this->get(route('kasir.order.show', $order))->assertNotFound();
-    Livewire::test(OrderShow::class, ['order' => $order])->assertNotFound();
-    expect(Payment::query()->count())->toBe(0);
+    $this->actingAs($otherCashier);
+    $this->get(route('kasir.order.show', $order))->assertOk();
+    Livewire::test(OrderShow::class, ['order' => $order])
+        ->set('paymentAmount', '40000.00')
+        ->set('paymentMethod', 'tunai')
+        ->call('recordPayment')
+        ->assertHasNoErrors();
+
+    $this->actingAs($owner);
+    $this->get(route('kasir.order.show', $order))->assertOk();
+    Livewire::test(OrderShow::class, ['order' => $order])
+        ->set('paymentAmount', '60000.00')
+        ->set('paymentMethod', 'transfer')
+        ->call('recordPayment')
+        ->assertHasNoErrors();
+
+    expect(Payment::query()->where('order_id', $order->id)->count())->toBe(2)
+        ->and(Payment::query()->where('order_id', $order->id)->where('received_by', $otherCashier->id)->exists())->toBeTrue()
+        ->and(Payment::query()->where('order_id', $order->id)->where('received_by', $owner->id)->exists())->toBeTrue();
 });
 
-it('rejects a stale payment page after the shared session switches to another account', function (string $role) {
+it('rejects a stale payment page after the shared session switches to an unauthorized account', function (string $role) {
     $cashier = User::factory()->create(['role' => 'kasir']);
     $order = cashierPaymentOrder($cashier);
     $this->actingAs($cashier);
@@ -322,20 +339,18 @@ it('rejects a stale payment page after the shared session switches to another ac
         ->set('paymentAmount', '25000.00')
         ->set('paymentMethod', 'tunai');
 
-    $this->actingAs(User::factory()->create(['role' => $role]));
-    $response = $stalePage->call('recordPayment');
-
-    if ($role === 'kasir') {
-        $response->assertNotFound();
-    } else {
-        $response->assertForbidden();
+    $nextUser = User::factory()->create(['role' => $role === 'inactive_kasir' ? 'kasir' : $role]);
+    if ($role === 'inactive_kasir') {
+        $nextUser->delete();
     }
+
+    $this->actingAs($nextUser);
+    $stalePage->call('recordPayment')->assertForbidden();
 
     expect(Payment::query()->where('order_id', $order->id)->count())->toBe(0)
         ->and((string) $order->fresh()->status)->toBe('diterima');
 })->with([
-    'different cashier' => 'kasir',
-    'owner' => 'owner',
+    'inactive cashier' => 'inactive_kasir',
     'customer' => 'pelanggan',
 ]);
 
@@ -347,7 +362,7 @@ it('rejects a stale payment page when the current account role has changed', fun
     $stalePage = Livewire::test(OrderShow::class, ['order' => $order])
         ->set('paymentAmount', '25000.00');
 
-    $cashier->forceFill(['role' => 'owner'])->save();
+    $cashier->forceFill(['role' => 'pelanggan'])->save();
     $this->actingAs($cashier->fresh());
 
     $stalePage->call('recordPayment')->assertForbidden();
@@ -375,16 +390,20 @@ it('rejects a Livewire request with an invalid CSRF token before payment mutatio
         ->and((string) $order->fresh()->status)->toBe('diterima');
 });
 
-it('forbids guests, owners, and customers from cashier payment mutations and receipts', function (string $role) {
+it('forbids inactive cashiers and customers from cashier payment mutations and receipts', function (string $role) {
     $cashier = User::factory()->create(['role' => 'kasir']);
     $order = cashierPaymentOrder($cashier);
-    $this->actingAs(User::factory()->create(['role' => $role]));
+    $user = User::factory()->create(['role' => $role === 'inactive_kasir' ? 'kasir' : $role]);
+    if ($role === 'inactive_kasir') {
+        $user->delete();
+    }
+    $this->actingAs($user);
 
     $this->get(route('kasir.order.show', $order))->assertForbidden();
     $this->get(route('kasir.order.receipt', $order))->assertForbidden();
     expect(Payment::query()->count())->toBe(0);
 })->with([
-    'owner' => 'owner',
+    'inactive cashier' => 'inactive_kasir',
     'customer' => 'pelanggan',
 ]);
 
@@ -396,14 +415,16 @@ it('redirects guests from cashier order and receipt pages to login', function ()
     $this->get(route('kasir.order.receipt', $order))->assertRedirect(route('login'));
 });
 
-it('rechecks order ownership before recording a payment', function () {
+it('forbids inactive cashiers and customers from recording payments directly through the manager', function () {
     $cashier = User::factory()->create(['role' => 'kasir']);
-    $otherCashier = User::factory()->create(['role' => 'kasir']);
+    $inactiveCashier = User::factory()->create(['role' => 'kasir']);
+    $inactiveCashier->delete();
+    $customer = User::factory()->create(['role' => 'pelanggan']);
     $order = cashierPaymentOrder($cashier);
-    $this->actingAs($cashier);
-    $order->update(['created_by' => $otherCashier->id]);
 
-    expect(fn () => app(OrderPaymentManager::class)->record($cashier, $order->id, 10000, 'tunai', null, null))
+    expect(fn () => app(OrderPaymentManager::class)->record($inactiveCashier, $order->id, 10000, 'tunai', null, null))
+        ->toThrow(HttpException::class);
+    expect(fn () => app(OrderPaymentManager::class)->record($customer, $order->id, 10000, 'tunai', null, null))
         ->toThrow(HttpException::class);
     expect(Payment::query()->count())->toBe(0);
 });
@@ -517,13 +538,17 @@ it('renders a compact receipt with long order numbers and multiple item snapshot
         ->assertSee('Belum Bayar');
 });
 
-it('does not allow another cashier to print the order receipt', function () {
+it('allows another active cashier and owner to print the order receipt', function () {
     $cashier = User::factory()->create(['role' => 'kasir']);
+    $otherCashier = User::factory()->create(['role' => 'kasir']);
+    $owner = User::factory()->create(['role' => 'owner']);
     $order = cashierPaymentOrder($cashier);
-    $this->actingAs(User::factory()->create(['role' => 'kasir']));
 
-    $this->get(route('kasir.order.receipt', $order))->assertNotFound();
-    Livewire::test(OrderReceipt::class, ['order' => $order])->assertNotFound();
+    $this->actingAs($otherCashier)->get(route('kasir.order.receipt', $order))->assertOk();
+    Livewire::test(OrderReceipt::class, ['order' => $order])->assertOk();
+
+    $this->actingAs($owner)->get(route('kasir.order.receipt', $order))->assertOk();
+    Livewire::test(OrderReceipt::class, ['order' => $order])->assertOk();
 });
 
 it('keeps the full-page named receipt route and the existing order detail route', function () {

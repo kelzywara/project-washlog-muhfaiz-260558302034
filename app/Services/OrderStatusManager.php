@@ -13,12 +13,10 @@ class OrderStatusManager
      */
     public function transition(User $cashier, int $orderId, string $nextStatus, ?string $note = null): ?string
     {
-        abort_unless($cashier->role === 'kasir', 403);
+        abort_unless(! $cashier->trashed() && in_array($cashier->role, ['kasir', 'owner'], true), 403);
 
         return DB::transaction(function () use ($cashier, $orderId, $nextStatus, $note): ?string {
             $order = Order::query()->whereKey($orderId)->lockForUpdate()->firstOrFail();
-
-            abort_unless($order->created_by === $cashier->id, 404);
 
             $currentStatus = $order->status;
 

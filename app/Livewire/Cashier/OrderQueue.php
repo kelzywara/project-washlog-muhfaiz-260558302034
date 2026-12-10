@@ -13,7 +13,7 @@ use Livewire\WithPagination;
 
 #[Layout('layouts::dashboard', [
     'pageTitle' => 'Antrean laundry',
-    'pageDescription' => 'Pantau pesanan aktif yang dibuat oleh akun kasirmu dan perbarui tahap pengerjaannya.',
+    'pageDescription' => 'Pantau seluruh pesanan aktif dan perbarui tahap pengerjaannya.',
 ])]
 #[Title('Antrean Kasir | Washlog')]
 class OrderQueue extends Component
@@ -30,17 +30,17 @@ class OrderQueue extends Component
 
     public function boot(): void
     {
-        abort_unless(auth()->user()?->role === 'kasir', 403);
+        $user = auth()->user();
+
+        abort_unless($user !== null && ! $user->trashed() && in_array($user->role, ['kasir', 'owner'], true), 403);
     }
 
     public function render(OrderPaymentManager $payments): View
     {
-        $cashierId = auth()->id();
         $filters = ['aktif' => 'Pesanan aktif', 'semua' => 'Semua transaksi', 'siap_diambil' => 'Siap diambil', 'selesai' => 'Selesai dan diambil', 'dibatalkan' => 'Dibatalkan'];
         $status = array_key_exists($this->statusFilter, $filters) ? $this->statusFilter : 'aktif';
         $search = mb_substr(trim($this->search), 0, 80);
         $orders = Order::query()
-            ->where('created_by', $cashierId)
             ->when($status === 'aktif', fn ($query) => $query->whereIn('status', self::ACTIVE_STATUSES))
             ->when(! in_array($status, ['aktif', 'semua'], true), fn ($query) => $query->where('status', $status))
             ->when($search !== '', fn ($query) => $query->where(fn ($matches) => $matches
@@ -51,7 +51,7 @@ class OrderQueue extends Component
             ->paginate(12);
         $paymentStatuses = $payments->queuePaymentStatuses($orders->getCollection());
 
-        $counts = Order::query()->where('created_by', $cashierId)->whereIn('status', self::ACTIVE_STATUSES)
+        $counts = Order::query()->whereIn('status', self::ACTIVE_STATUSES)
             ->selectRaw('status, COUNT(*) as aggregate')->groupBy('status')->pluck('aggregate', 'status');
         $statusCounts = $counts->all() + array_fill_keys(self::ACTIVE_STATUSES, 0);
 

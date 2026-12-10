@@ -79,8 +79,8 @@
             @else
                 <div class="space-y-4">
                     @foreach ($customer->orders as $order)
-                        @php($isOrderCreator = auth()->user()->role === 'kasir' && $order->created_by === auth()->id())
-                        @php($canEditOrder = $isOrderCreator && ! $order->trashed() && $order->status === 'diterima' && $order->payments->isEmpty())
+                        @php($canManageOrder = ! auth()->user()->trashed() && in_array(auth()->user()->role, ['kasir', 'owner'], true))
+                        @php($canEditOrder = $canManageOrder && ! $order->trashed() && $order->status === 'diterima' && $order->payments->isEmpty())
                         <article wire:key="customer-order-{{ $order->id }}" class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                             <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                                 <div class="min-w-0">
@@ -104,7 +104,7 @@
 
                             <div class="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
                                 <div><p class="text-sm text-slate-500">Total order</p><p class="mt-1 text-lg font-bold text-wash-navy">{{ app(\App\Services\OrderPricing::class)->formatRupiah((string) $order->total_amount) }}</p></div>
-                                @if ($isOrderCreator && ! $order->trashed())
+                                @if ($canManageOrder && ! $order->trashed())
                                     <div class="flex flex-wrap gap-2">
                                         <x-button :href="route('kasir.order.show', $order)" variant="outline" size="small">Lihat Detail</x-button>
                                         @if ($canEditOrder)
@@ -114,7 +114,7 @@
                                 @endif
                             </div>
 
-                            @if ($isOrderCreator && ! $canEditOrder && ! $order->trashed())
+                            @if ($canManageOrder && ! $canEditOrder && ! $order->trashed())
                                 <p class="mt-3 text-sm text-slate-500">{{ $order->status !== 'diterima' ? 'Edit dikunci karena order tidak lagi berstatus diterima.' : 'Edit dikunci karena order sudah memiliki catatan pembayaran.' }}</p>
                             @endif
                         </article>

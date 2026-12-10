@@ -10,6 +10,7 @@ use App\Models\OrderStatusHistory;
 use App\Models\Payment;
 use App\Models\Service;
 use App\Models\User;
+use App\Services\OrderPaymentManager;
 use App\Services\OrderStatusManager;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
@@ -17,7 +18,6 @@ use Illuminate\Support\Str;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 function trackingCustomer(array $attributes = []): Customer
 {
@@ -68,7 +68,7 @@ function createTrackedOrder(User $cashier, Customer $customer): Order
     return $order;
 }
 
-it('shows a cashier only their own active orders in the queue', function () {
+it('shows active orders from all cashiers in the queue and excludes completed orders', function () {
     $cashier = User::factory()->create(['role' => 'kasir']);
     $otherCashier = User::factory()->create(['role' => 'kasir']);
     $order = createTrackedOrder($cashier, trackingCustomer());
@@ -81,13 +81,13 @@ it('shows a cashier only their own active orders in the queue', function () {
         ->assertOk()
         ->assertSee('livewire.js', false)
         ->assertSee($order->order_number)
-        ->assertDontSee($otherOrder->order_number)
+        ->assertSee($otherOrder->order_number)
         ->assertDontSee($completedOrder->order_number)
         ->assertSee('Pesanan diterima');
 
     Livewire::test(OrderQueue::class)
         ->assertSee($order->order_number)
-        ->assertDontSee($otherOrder->order_number)
+        ->assertSee($otherOrder->order_number)
         ->assertDontSee($completedOrder->order_number);
 });
 
@@ -103,7 +103,7 @@ it('keeps the queue route named and removes the legacy status mutation route', f
         ->assertNotFound();
 });
 
-it('paginates the queue and renders per-status counts for the current cashier only', function () {
+it('paginates the queue and renders per-status counts across cashiers', function () {
     $cashier = User::factory()->create(['role' => 'kasir']);
     $otherCashier = User::factory()->create(['role' => 'kasir']);
     $customer = trackingCustomer();
@@ -129,7 +129,7 @@ it('paginates the queue and renders per-status counts for the current cashier on
         ->call('gotoPage', 1)
         ->assertSee('WASH-QUEUE-01')
         ->assertDontSee('WASH-QUEUE-13')
-        ->assertDontSee($otherOrder->order_number)
+        ->assertSee($otherOrder->order_number)
         ->assertSee('Pesanan diterima')
         ->assertSee('Sedang diproses')
         ->assertSee('Siap diambil')
@@ -138,7 +138,7 @@ it('paginates the queue and renders per-status counts for the current cashier on
 
     $html = $component->html();
 
-    expect($html)->toContain('>5<')->toContain('>4<');
+    expect($html)->toContain('>6<')->toContain('>4<');
 });
 
 it('moves a cashier order through each normal status and records every transition', function () {
@@ -339,27 +339,33 @@ it('allows cancellation before completion but blocks it when a payment record ex
     expect(OrderStatusHistory::query()->where('order_id', $paidOrder->id)->count())->toBe(1);
 });
 
-it('does not expose status updates to another cashier, a customer, or a guest', function () {
+it('exposes status updates to active cashiers and owners while rejecting inactive cashiers, customers, and guests', function () {
     $creator = User::factory()->create(['role' => 'kasir']);
     $order = createTrackedOrder($creator, trackingCustomer());
 
     $otherCashier = User::factory()->create(['role' => 'kasir']);
     $this->actingAs($otherCashier)
         ->get(route('kasir.order.show', $order))
-        ->assertNotFound();
+        ->assertOk();
 
     $owner = User::factory()->create(['role' => 'owner']);
     $this->actingAs($owner)
         ->get(route('kasir.order.show', $order))
+        ->assertOk();
+
+    $inactiveCashier = User::factory()->create(['role' => 'kasir']);
+    $inactiveCashier->delete();
+    $this->actingAs($inactiveCashier)
+        ->get(route('kasir.order.show', $order))
         ->assertForbidden();
+
+    expect(fn () => app(OrderStatusManager::class)->transition($inactiveCashier, $order->id, 'diproses'))
+        ->toThrow(HttpException::class);
 
     $customerAccount = User::factory()->create(['role' => 'pelanggan']);
     $this->actingAs($customerAccount)
         ->get(route('kasir.order.show', $order))
         ->assertForbidden();
-
-    expect(fn () => app(OrderStatusManager::class)->transition($otherCashier, $order->id, 'diproses'))
-        ->toThrow(NotFoundHttpException::class);
 
     $this->actingAs($customerAccount)
         ->get(route('kasir.dashboard'))
@@ -375,7 +381,7 @@ it('does not expose status updates to another cashier, a customer, or a guest', 
     $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'diterima']);
 });
 
-it('rechecks the cashier role on every Livewire queue and status request', function () {
+it('rechecks the operator role on every Livewire queue and status request', function () {
     $cashier = User::factory()->create(['role' => 'kasir']);
     $order = createTrackedOrder($cashier, trackingCustomer());
 
@@ -383,7 +389,7 @@ it('rechecks the cashier role on every Livewire queue and status request', funct
     $queue = Livewire::test(OrderQueue::class);
     $status = Livewire::test(OrderShow::class, ['order' => $order]);
 
-    $this->actingAs(User::factory()->create(['role' => 'owner']));
+    $this->actingAs(User::factory()->create(['role' => 'pelanggan']));
 
     $queue->call('nextPage')->assertForbidden();
     $status->call('updateStatus', 'diproses')->assertForbidden();
@@ -392,14 +398,16 @@ it('rechecks the cashier role on every Livewire queue and status request', funct
     expect(OrderStatusHistory::query()->where('order_id', $order->id)->count())->toBe(1);
 });
 
-it('rejects a stale status page after the shared session switches to another cashier', function () {
+it('rejects a stale status page after the shared session switches to an inactive cashier', function () {
     $cashier = User::factory()->create(['role' => 'kasir']);
     $order = createTrackedOrder($cashier, trackingCustomer());
     $this->actingAs($cashier);
     $stalePage = Livewire::test(OrderShow::class, ['order' => $order]);
 
-    $this->actingAs(User::factory()->create(['role' => 'kasir']));
-    $stalePage->call('updateStatus', 'diproses')->assertNotFound();
+    $inactiveCashier = User::factory()->create(['role' => 'kasir']);
+    $inactiveCashier->delete();
+    $this->actingAs($inactiveCashier);
+    $stalePage->call('updateStatus', 'diproses')->assertForbidden();
 
     $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'diterima']);
     expect(OrderStatusHistory::query()->where('order_id', $order->id)->count())->toBe(1);
@@ -643,4 +651,77 @@ it('shows an empty customer tracking state without a linked profile or orders', 
 it('requires guests to log in before viewing tracking pages', function () {
     $this->get(route('pelanggan.pesanan'))->assertRedirect(route('login'));
     $this->get(route('pelanggan.pesanan.show', 1))->assertRedirect(route('login'));
+});
+
+it('lets another active cashier and owner process cashier A order while isolating customers and blocking inactive cashiers', function () {
+    $cashierA = User::factory()->create(['role' => 'kasir']);
+    $cashierB = User::factory()->create(['role' => 'kasir']);
+    $inactiveCashier = User::factory()->create(['role' => 'kasir']);
+    $inactiveCashier->delete();
+    $owner = User::factory()->create(['role' => 'owner']);
+
+    $orderOwnerUser = User::factory()->create(['role' => 'pelanggan']);
+    $otherCustomerUser = User::factory()->create(['role' => 'pelanggan']);
+    $customerProfile = trackingCustomer(['user_id' => $orderOwnerUser->id]);
+    $order = createTrackedOrder($cashierA, $customerProfile);
+    $order->update(['subtotal' => '50000.00', 'total_amount' => '50000.00']);
+
+    $this->actingAs($cashierB);
+    $this->get(route('kasir.dashboard'))->assertOk()->assertSee($order->order_number);
+    $this->get(route('kasir.order.show', $order))->assertOk()->assertSee($order->order_number);
+    $this->get(route('kasir.order.receipt', $order))->assertOk();
+
+    Livewire::test(OrderShow::class, ['order' => $order])
+        ->call('updateStatus', 'diproses', 'Diproses oleh kasir B')
+        ->assertHasNoErrors()
+        ->set('paymentAmount', '20000.00')
+        ->set('paymentMethod', 'tunai')
+        ->call('recordPayment')
+        ->assertHasNoErrors();
+
+    $this->actingAs($owner);
+    $this->get(route('kasir.dashboard'))->assertOk()->assertSee($order->order_number);
+    $this->get(route('kasir.order.show', $order))->assertOk()->assertSee($order->order_number);
+    $this->get(route('kasir.order.receipt', $order))->assertOk();
+
+    Livewire::test(OrderShow::class, ['order' => $order])
+        ->call('updateStatus', 'siap_diambil', 'Siap oleh owner')
+        ->assertHasNoErrors()
+        ->set('paymentAmount', '30000.00')
+        ->set('paymentMethod', 'transfer')
+        ->call('recordPayment')
+        ->assertHasNoErrors();
+
+    expect($order->fresh()->status)->toBe('siap_diambil')
+        ->and(OrderStatusHistory::query()->where('order_id', $order->id)->where('changed_by', $cashierB->id)->where('to_status', 'diproses')->exists())->toBeTrue()
+        ->and(OrderStatusHistory::query()->where('order_id', $order->id)->where('changed_by', $owner->id)->where('to_status', 'siap_diambil')->exists())->toBeTrue()
+        ->and(Payment::query()->where('order_id', $order->id)->where('received_by', $cashierB->id)->exists())->toBeTrue()
+        ->and(Payment::query()->where('order_id', $order->id)->where('received_by', $owner->id)->exists())->toBeTrue();
+
+    $this->actingAs($orderOwnerUser)
+        ->get(route('pelanggan.pesanan.show', $order))
+        ->assertOk()
+        ->assertSee($order->order_number);
+
+    $this->actingAs($otherCustomerUser)
+        ->get(route('pelanggan.pesanan.show', $order))
+        ->assertNotFound();
+    $this->actingAs($otherCustomerUser)
+        ->get(route('kasir.order.show', $order))
+        ->assertForbidden();
+
+    $this->actingAs($inactiveCashier)
+        ->get(route('kasir.dashboard'))
+        ->assertForbidden();
+    $this->actingAs($inactiveCashier)
+        ->get(route('kasir.order.show', $order))
+        ->assertForbidden();
+    $this->actingAs($inactiveCashier)
+        ->get(route('kasir.order.receipt', $order))
+        ->assertForbidden();
+
+    expect(fn () => app(OrderStatusManager::class)->transition($inactiveCashier, $order->id, 'selesai'))
+        ->toThrow(HttpException::class);
+    expect(fn () => app(OrderPaymentManager::class)->record($inactiveCashier, $order->id, 1000, 'tunai', null, null))
+        ->toThrow(HttpException::class);
 });

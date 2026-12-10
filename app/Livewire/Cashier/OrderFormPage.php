@@ -26,19 +26,17 @@ abstract class OrderFormPage extends Component
     protected function cashier(): User
     {
         $cashier = auth()->user();
-        abort_unless($cashier?->role === 'kasir', 403);
+        $allowedRoles = $this instanceof OrderCreate ? ['kasir'] : ['kasir', 'owner'];
+        abort_unless($cashier instanceof User && ! $cashier->trashed() && in_array($cashier->role, $allowedRoles, true), 403);
 
         return $cashier;
     }
 
     protected function ownedOrder(int $orderId): Order
     {
-        $order = Order::query()
+        return Order::query()
             ->with(['customer.user', 'items'])
             ->findOrFail($orderId);
-        abort_unless($order->created_by === auth()->id(), 404);
-
-        return $order;
     }
 
     /**

@@ -23,11 +23,10 @@ class OrderPaymentManager
         ?string $notes,
         ?string $submissionKey = null,
     ): Payment {
-        abort_unless($cashier->role === 'kasir', 403);
+        abort_unless(! $cashier->trashed() && in_array($cashier->role, ['kasir', 'owner'], true), 403);
 
         return DB::transaction(function () use ($cashier, $orderId, $amountCents, $method, $referenceNumber, $notes, $submissionKey): Payment {
             $order = Order::query()->whereKey($orderId)->lockForUpdate()->firstOrFail();
-            abort_unless($order->created_by === $cashier->id, 404);
             $submissionHash = $submissionKey === null ? null : hash('sha256', json_encode([$cashier->id, $amountCents, $method, $referenceNumber, $notes], JSON_THROW_ON_ERROR));
 
             if ($submissionKey !== null) {

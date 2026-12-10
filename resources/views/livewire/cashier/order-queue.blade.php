@@ -9,7 +9,7 @@
         <div class="flex flex-col justify-between gap-3 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:px-7">
             <div>
                 <h2 class="font-semibold text-wash-navy">Antrean dan riwayat transaksi</h2>
-                <p class="mt-1 text-sm text-slate-500">Cari pesanan yang dibuat oleh akunmu.</p>
+                <p class="mt-1 text-sm text-slate-500">Cari dan proses pesanan dari seluruh antrean.</p>
             </div>
             <x-button :href="route('kasir.order.create')" size="small">Order Baru</x-button>
         </div>

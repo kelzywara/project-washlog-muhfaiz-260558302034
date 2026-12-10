@@ -72,15 +72,18 @@ Route::middleware([PreventPrivatePageCaching::class, 'auth', 'role:owner'])->pre
 });
 
 Route::middleware([PreventPrivatePageCaching::class, 'auth', 'role:kasir'])->prefix('kasir')->name('kasir.')->group(function (): void {
-    Route::livewire('/dashboard', OrderQueue::class)->name('dashboard');
     Route::livewire('/order/baru', OrderCreate::class)->name('order.create');
-    Route::livewire('/order/{order}/edit', OrderEdit::class)->name('order.edit');
-    Route::livewire('/order/{order}/nota', OrderReceipt::class)->name('order.receipt');
-    Route::livewire('/order/{order}', OrderShow::class)->name('order.show');
     Route::livewire('/pelanggan', IndexCustomers::class)->name('pelanggan.index');
     Route::livewire('/pelanggan/create', CreateCustomer::class)->name('pelanggan.create');
     Route::livewire('/pelanggan/{customer}', ShowCustomer::class)->name('pelanggan.show');
     Route::livewire('/pelanggan/{customer}/edit', EditCustomer::class)->name('pelanggan.edit');
+});
+
+Route::middleware([PreventPrivatePageCaching::class, 'auth', 'role:kasir,owner'])->prefix('kasir')->name('kasir.')->group(function (): void {
+    Route::livewire('/dashboard', OrderQueue::class)->name('dashboard');
+    Route::livewire('/order/{order}/edit', OrderEdit::class)->name('order.edit');
+    Route::livewire('/order/{order}/nota', OrderReceipt::class)->name('order.receipt');
+    Route::livewire('/order/{order}', OrderShow::class)->name('order.show');
 });
 
 Route::middleware([PreventPrivatePageCaching::class, 'auth', 'role:pelanggan'])->prefix('pelanggan')->name('pelanggan.')->group(function (): void {

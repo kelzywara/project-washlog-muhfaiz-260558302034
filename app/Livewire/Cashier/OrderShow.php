@@ -185,23 +185,17 @@ class OrderShow extends Component
     private function cashier(): User
     {
         $cashier = auth()->user();
-        abort_unless($cashier instanceof User && $cashier->role === 'kasir', 403);
+        abort_unless($cashier instanceof User && ! $cashier->trashed() && in_array($cashier->role, ['kasir', 'owner'], true), 403);
 
         return $cashier;
     }
 
     private function authorizedOrder(int $orderId): Order
     {
-        $order = Order::query()->findOrFail($orderId);
-        $this->authorizeOrder($order);
-
-        return $order;
+        return Order::query()->findOrFail($orderId);
     }
 
-    private function authorizeOrder(Order $order): void
-    {
-        abort_unless($order->created_by === auth()->id(), 404);
-    }
+    private function authorizeOrder(Order $order): void {}
 
     private function showPaymentErrors(ValidationException $exception): void
     {

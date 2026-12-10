@@ -94,7 +94,7 @@ it('requires owner verification before exposing standalone history to one custom
     $this->actingAs($other)->get(route('pelanggan.pesanan.show', $order))->assertNotFound();
 });
 
-it('filters the cashier history without including another cashier transactions', function () {
+it('filters the cashier history across cashiers', function () {
     $cashier = User::factory()->create(['role' => 'kasir']);
     $other = User::factory()->create(['role' => 'kasir']);
     $customer = Customer::query()->create(['name' => 'Uji Antrean']);
@@ -105,7 +105,7 @@ it('filters the cashier history without including another cashier transactions',
     }
 
     Livewire::actingAs($cashier)->test(OrderQueue::class)->assertDontSee('HIST-OWN')
-        ->set('statusFilter', 'selesai')->set('search', 'Uji Antrean')->assertSee('HIST-OWN')->assertDontSee('HIST-OTHER')
+        ->set('statusFilter', 'selesai')->set('search', 'Uji Antrean')->assertSee('HIST-OWN')->assertSee('HIST-OTHER')
         ->assertSee('Lihat nota');
 });
 

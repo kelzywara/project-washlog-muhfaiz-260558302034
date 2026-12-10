@@ -328,9 +328,15 @@ it('allows only the owning cashier to edit and preserves identity, discount, and
     ]);
 
     $this->actingAs(User::factory()->create(['role' => 'kasir']));
-    $this->get(route('kasir.order.show', $order))->assertNotFound();
-    $this->get(route('kasir.order.edit', $order))->assertNotFound();
-    expect(fn () => app(OrderWorkflow::class)->update(auth()->user(), $order->id, []))
+    $this->get(route('kasir.order.show', $order))->assertOk();
+    $this->get(route('kasir.order.edit', $order))->assertOk();
+
+    $inactiveCashier = User::factory()->create(['role' => 'kasir']);
+    $inactiveCashier->delete();
+    $this->actingAs($inactiveCashier);
+    $this->get(route('kasir.order.show', $order))->assertForbidden();
+    $this->get(route('kasir.order.edit', $order))->assertForbidden();
+    expect(fn () => app(OrderWorkflow::class)->update($inactiveCashier, $order->id, []))
         ->toThrow(HttpException::class);
 });
 
@@ -662,16 +668,21 @@ it('shows saved item snapshots in the newly assigned customer order history', fu
         ->assertSee('Rp 17.500,00');
 });
 
-it('does not render a form for a cashier who does not own the requested order', function () {
-    $owner = User::factory()->create(['role' => 'kasir']);
+it('does not render an order edit form for an inactive cashier or customer', function () {
+    $creator = User::factory()->create(['role' => 'kasir']);
     $customer = orderCustomer();
     $service = orderService();
-    $this->actingAs($owner);
+    $this->actingAs($creator);
     createOrderComponent(orderPayload($customer, $service));
     $order = Order::query()->firstOrFail();
-    $this->actingAs(User::factory()->create(['role' => 'kasir']));
 
-    Livewire::test(OrderEdit::class, ['order' => $order])->assertNotFound();
+    $inactiveCashier = User::factory()->create(['role' => 'kasir']);
+    $inactiveCashier->delete();
+    $this->actingAs($inactiveCashier);
+    Livewire::test(OrderEdit::class, ['order' => $order])->assertForbidden();
+
+    $this->actingAs(User::factory()->create(['role' => 'pelanggan']));
+    Livewire::test(OrderEdit::class, ['order' => $order])->assertForbidden();
 });
 
 it('keeps the named create and edit page routes while removing legacy mutation routes', function () {

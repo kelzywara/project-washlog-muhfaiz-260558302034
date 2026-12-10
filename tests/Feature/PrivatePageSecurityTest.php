@@ -28,7 +28,7 @@ it('allows each role to access only its own dashboard and disables private respo
     expect($response->headers->get('Cache-Control'))->toContain('no-store');
 })->with([
     'owner opens owner dashboard' => ['owner', 'owner', 'owner.dashboard'],
-    'owner cannot open cashier dashboard' => ['owner', 'kasir', 'kasir.dashboard'],
+    'owner opens cashier order queue' => ['owner', 'owner', 'kasir.dashboard'],
     'owner cannot open customer dashboard' => ['owner', 'pelanggan', 'pelanggan.pesanan'],
     'cashier cannot open owner dashboard' => ['kasir', 'owner', 'owner.dashboard'],
     'cashier opens cashier dashboard' => ['kasir', 'kasir', 'kasir.dashboard'],
