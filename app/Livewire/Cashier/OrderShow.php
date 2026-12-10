@@ -38,6 +38,8 @@ class OrderShow extends Component
 
     public string $paymentNotes = '';
 
+    public string $statusNote = '';
+
     public function boot(): void
     {
         $this->cashier();
@@ -58,7 +60,7 @@ class OrderShow extends Component
 
         $validated = Validator::make([
             'status' => $status,
-            'note' => $note,
+            'note' => $note ?? ($this->statusNote === '' ? null : $this->statusNote),
         ], [
             'status' => ['required', 'string', 'in:diterima,diproses,siap_diambil,selesai,dibatalkan'],
             'note' => ['nullable', 'string', 'max:500'],
@@ -77,6 +79,7 @@ class OrderShow extends Component
             return;
         }
 
+        $this->reset('statusNote');
         $this->dispatch('washlog-alert', type: 'success', message: 'Status pesanan berhasil diperbarui.');
     }
 

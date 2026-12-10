@@ -152,13 +152,12 @@ const initializeWashlogAlerts = () => {
         updateOrderStatus: (component, trigger) => {
             const form = trigger.closest('form');
             const status = form?.querySelector('[name="status"]')?.value;
-            const note = form?.querySelector('[name="note"]')?.value ?? null;
 
             if (!form || !status) {
                 return null;
             }
 
-            return () => component.updateStatus(status, note);
+            return () => component.updateStatus(status);
         },
         deleteCustomer: (component, trigger) => {
             const customerId = Number(trigger.dataset.swalCustomerId);

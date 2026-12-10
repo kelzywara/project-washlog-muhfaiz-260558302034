@@ -123,7 +123,7 @@
                             @endforeach
                         </select>
                         <label for="order-status-note-{{ $order->id }}" class="block text-xs font-semibold text-blue-100">Catatan (opsional)</label>
-                        <textarea id="order-status-note-{{ $order->id }}" name="note" rows="2" maxlength="500" class="w-full rounded-xl border border-white/20 bg-white px-3 py-2 text-sm text-slate-800 focus:border-wash-gold focus:outline-none focus:ring-2 focus:ring-wash-gold/30" placeholder="Catatan perubahan status"></textarea>
+                        <textarea id="order-status-note-{{ $order->id }}" name="note" wire:model="statusNote" rows="2" maxlength="500" class="w-full rounded-xl border border-white/20 bg-white px-3 py-2 text-sm text-slate-800 focus:border-wash-gold focus:outline-none focus:ring-2 focus:ring-wash-gold/30" placeholder="Catatan perubahan status"></textarea>
                         @error('status')<p class="text-sm text-rose-200" role="alert">{{ $message }}</p>@enderror
                         @error('note')<p class="text-sm text-rose-200" role="alert">{{ $message }}</p>@enderror
                         <button

@@ -75,7 +75,8 @@ class Index extends OwnerCashierComponent
             ->where('role', 'kasir')
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->where('name', 'like', '%'.$search.'%')
-                ->orWhere('phone', 'like', '%'.$search.'%')))
+                ->orWhere('phone', 'like', '%'.$search.'%')
+                ->orWhere('email', 'like', '%'.$search.'%')))
             ->orderBy('name')
             ->orderBy('id')
             ->paginate(12, ['*'], 'cashiers_page');
@@ -84,7 +85,8 @@ class Index extends OwnerCashierComponent
             ->where('role', 'kasir')
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->where('name', 'like', '%'.$search.'%')
-                ->orWhere('phone', 'like', '%'.$search.'%')))
+                ->orWhere('phone', 'like', '%'.$search.'%')
+                ->orWhere('email', 'like', '%'.$search.'%')))
             ->orderBy('name')
             ->orderBy('id')
             ->paginate(12, ['*'], 'deleted_cashiers_page');

@@ -90,13 +90,15 @@ class OrderPaymentManager
         $payments = $order->payments()
             ->withTrashed()
             ->with('receivedBy')
+            ->orderByRaw('COALESCE(paid_at, created_at) DESC')
             ->orderByDesc('id')
             ->get();
         $activePayments = $payments->reject(fn (Payment $payment): bool => $payment->trashed());
         $paidCents = $activePayments->where('status', 'berhasil')
             ->sum(fn (Payment $payment): int => $this->pricing->amountCents((string) $payment->amount));
+        $lastRecordedPayment = $activePayments->firstWhere('id', $activePayments->max('id'));
 
-        return ['payments' => $payments, 'paidCents' => $paidCents, ...$this->balance($order, $paidCents, $activePayments->first())];
+        return ['payments' => $payments, 'paidCents' => $paidCents, ...$this->balance($order, $paidCents, $lastRecordedPayment)];
     }
 
     /**

@@ -16,7 +16,7 @@
         <div class="mb-5 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-end sm:p-5">
             <div class="min-w-0 flex-1 space-y-2">
                 <label for="cashier-search" class="block text-sm font-semibold text-slate-700">Cari kasir</label>
-                <input id="cashier-search" type="search" wire:model.live.debounce.300ms="search" placeholder="Nama atau nomor HP" class="min-h-12 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-wash-blue focus:ring-4 focus:ring-wash-blue/10">
+                <input id="cashier-search" type="search" wire:model.live.debounce.300ms="search" placeholder="Nama, nomor HP, atau email" class="min-h-12 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-wash-blue focus:ring-4 focus:ring-wash-blue/10">
             </div>
             <div class="space-y-2 sm:w-52">
                 <label for="cashier-status" class="block text-sm font-semibold text-slate-700">Filter status</label>

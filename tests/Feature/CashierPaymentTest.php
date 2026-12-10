@@ -105,8 +105,35 @@ it('displays payment notes in payment history when present', function () {
         ->set('paymentNotes', 'DP transfer BCA dari <pelanggan>')
         ->call('recordPayment')
         ->assertHasNoErrors()
+        ->assertSet('paymentNotes', '')
         ->assertSeeText('DP transfer BCA dari <pelanggan>')
         ->assertDontSee('<pelanggan>', false);
+});
+
+it('shows payment history newest first by the displayed timestamp and breaks ties by ID', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = cashierPaymentOrder($cashier);
+
+    foreach ([
+        ['REC-FALLBACK', null, '2026-11-03 10:00:00', 'menunggu'],
+        ['REC-SAME-TIME', '2026-11-03 10:00:00', '2026-11-04 10:00:00', 'dikembalikan'],
+        ['REC-BACKDATED', '2026-11-01 10:00:00', '2026-11-05 10:00:00', 'gagal'],
+    ] as [$reference, $paidAt, $createdAt, $status]) {
+        $order->payments()->make([
+            'amount' => '5000.00',
+            'method' => 'transfer',
+            'status' => $status,
+            'reference_number' => $reference,
+            'paid_at' => $paidAt,
+        ])->forceFill(['created_at' => $createdAt])->save();
+    }
+
+    $this->actingAs($cashier)
+        ->get(route('kasir.order.show', $order))
+        ->assertOk()
+        ->assertSeeTextInOrder(['REC-SAME-TIME', 'REC-FALLBACK', 'REC-BACKDATED']);
+
+    expect(app(OrderPaymentManager::class)->summary($order)['paymentStatus'])->toBe('Gagal');
 });
 
 it('rejects malformed, zero, negative, and out-of-range payment amounts', function (string $amount) {

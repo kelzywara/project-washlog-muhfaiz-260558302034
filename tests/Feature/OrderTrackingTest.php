@@ -141,6 +141,30 @@ it('paginates the queue and renders per-status counts across cashiers', function
     expect($html)->toContain('>6<')->toContain('>4<');
 });
 
+it('clears the status note only after a successful transition', function () {
+    $cashier = User::factory()->create(['role' => 'kasir']);
+    $order = createTrackedOrder($cashier, trackingCustomer());
+    $this->actingAs($cashier);
+
+    $component = Livewire::test(OrderShow::class, ['order' => $order])
+        ->assertSeeHtml('wire:model="statusNote"')
+        ->set('statusNote', 'Mulai dicuci');
+
+    $component->call('updateStatus', 'siap_diambil')
+        ->assertDispatched('washlog-alert', fn (string $event, array $parameters): bool => $parameters['type'] === 'error')
+        ->assertSet('statusNote', 'Mulai dicuci');
+
+    $component->call('updateStatus', 'diproses')
+        ->assertHasNoErrors()
+        ->assertSet('statusNote', '');
+
+    $this->assertDatabaseHas('order_status_histories', [
+        'order_id' => $order->id,
+        'to_status' => 'diproses',
+        'note' => 'Mulai dicuci',
+    ]);
+});
+
 it('moves a cashier order through each normal status and records every transition', function () {
     $cashier = User::factory()->create(['role' => 'kasir']);
     $order = createTrackedOrder($cashier, trackingCustomer());

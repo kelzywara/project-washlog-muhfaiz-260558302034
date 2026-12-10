@@ -43,6 +43,22 @@ it('lets the owner see cashier accounts and create a cashier with a hashed passw
     expect($cashier->toArray())->not->toHaveKey('password');
 });
 
+it('finds active and inactive cashiers by a partial email match', function () {
+    $this->actingAs(User::factory()->create(['role' => 'owner']));
+    $activeCashier = User::factory()->create(['role' => 'kasir', 'email' => 'shift-pagi@laundry.test']);
+    $inactiveCashier = User::factory()->create(['role' => 'kasir', 'email' => 'shift-sore@laundry.test']);
+    $inactiveCashier->delete();
+    $unmatchedCashier = User::factory()->create(['role' => 'kasir', 'email' => 'kasir@example.test']);
+    $customer = User::factory()->create(['role' => 'pelanggan', 'email' => 'pelanggan@laundry.test']);
+
+    Livewire::test(IndexCashiers::class)
+        ->set('search', ' @laundry.test ')
+        ->assertSee($activeCashier->name)
+        ->assertSee($inactiveCashier->name)
+        ->assertDontSee($unmatchedCashier->name)
+        ->assertDontSee($customer->name);
+});
+
 it('ignores a role submitted with the cashier create form', function () {
     $this->actingAs(User::factory()->create(['role' => 'owner']));
 
