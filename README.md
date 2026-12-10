@@ -52,6 +52,21 @@ npm audit
 
 Demo mentor dapat memakai tiga akun staging. Owner menyiapkan tarif. Kasir memasukkan pesanan, pembayaran sebagian, dan perubahan status. Pelanggan memeriksa tracking dan notifikasi. Kasir melunasi dan mencetak nota. Owner mencatat biaya lalu mencocokkan ringkasan kas. Pada prediksi, jelaskan pembagian waktu latih/uji, MAE, pembanding historis, dan perbedaan mode demo sintetis dengan data operasional. [Laporan verifikasi dan prosedur HostData](docs/final-audit-report.md)
 
+## Panduan Deploy Production
+
+1. Pada instalasi baru di server, salin `.env.production.example` ke `.env`, lalu isi `APP_URL` dengan domain produksi dan lengkapi kredensial database. Untuk rilis berikutnya, gunakan `.env` produksi yang sudah ada.
+2. **HTTPS wajib.** Arahkan document root ke `public/`, pasang sertifikat TLS yang valid, dan alihkan HTTP ke HTTPS. Pertahankan `SESSION_SECURE_COOKIE=true`.
+3. Jalankan perintah berikut di server tujuan. Jalankan `php artisan key:generate` sekali pada instalasi baru saat `APP_KEY` masih kosong. Pada rilis berikutnya, pertahankan kunci yang sudah digunakan.
+
+   ```bash
+   composer install --no-dev --optimize-autoloader
+   php artisan key:generate
+   php artisan migrate --force
+   npm ci
+   npm run build
+   php artisan optimize
+   ```
+
 ## Update HostData dan pemulihan
 
 Washlog sudah memiliki deployment HostData. Perbarui melalui rilis yang disetujui dengan backup aplikasi dan database, uji pemulihan terisolasi, aset produksi yang cocok, dan migration incremental. Pertahankan `.env` hosting, `APP_KEY`, serta akun yang sudah tersedia. Pastikan document root menuju `public/`. Untuk rollback aplikasi, pulihkan source dan aset dari rilis yang sama, kemudian bangun ulang cache. Pertahankan skema aditif saat hanya mengembalikan versi aplikasi agar metadata transaksi baru tetap tersedia. [Langkah update dan rollback](docs/final-audit-report.md)
